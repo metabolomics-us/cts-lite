@@ -937,6 +937,7 @@ function displayResults(data, outputElement) {
           ${queryTypeBubble}
           <span class="match-status ${matchStatus.className}">${matchStatus.text}${result.pending ? '<span class="inline-spinner" aria-hidden="true"></span>' : ""}</span>
         </div>
+        ${result.matches?.length > 1 ? `<p class="query-match-count">${result.matches.length} matches${shown("structure") ? ` &middot; <button type="button" class="structure-view-all" data-query-index="${queryIndex}" aria-label="View gallery of ${result.matches.length} matches for query ${queryIndex + 1}">View gallery</button>` : ""}</p>` : ""}
       </div>
       <div class="result-body">
         ${errorHtml}
@@ -961,6 +962,7 @@ function displayResults(data, outputElement) {
     resultDiv.querySelectorAll(".structure-thumb").forEach(thumb => {
       thumb.addEventListener("click", () => { onStructureThumbClick(thumb); });
     });
+    resultDiv.querySelector(".query-match-count .structure-view-all")?.addEventListener("click", () => { openStructureGallery(queryIndex); });
 
     const expandBtn = resultDiv.querySelector(".query-type-expandable-btn");
     if (expandBtn) {
@@ -1146,13 +1148,23 @@ function onStructureThumbClick(thumb) {
     loadStructure(thumb, pageStructures);
     return;
   }
-  structureModalOpener = thumb.dataset.key;
+  structureModalOpener = `.structure-thumb[data-key="${CSS.escape(thumb.dataset.key)}"]`;
   showStructureMatch(Number(thumb.dataset.queryIndex), Number(thumb.dataset.matchIndex));
   document.getElementById("structure-modal").hidden = false;
   document.getElementById("structure-modal-close").focus();
 }
 
-// The key of the thumbnail that opened the popup, focused again when it closes
+// "View gallery" under a query's type and status opens the popup straight into the gallery
+function openStructureGallery(queryIndex) {
+  structureModalOpener = `.query-match-count .structure-view-all[data-query-index="${queryIndex}"]`;
+  structureModalQuery = queryIndex;
+  structureModalMatch = -1;
+  // Unhidden first so the gallery can scroll and focus inside it
+  document.getElementById("structure-modal").hidden = false;
+  showStructureGallery();
+}
+
+// A selector for the element that opened the popup, focused again when it closes
 let structureModalOpener = null;
 
 // The query and match the popup shows. The previous and next buttons step through that query's matches
@@ -1244,7 +1256,7 @@ function showStructureGallery() {
   setStructureGallery(true);
   const queryIndex = structureModalQuery;
   const matches = allData[queryIndex].matches;
-  document.getElementById("structure-gallery-title").textContent = `All ${matches.length} matches`;
+  document.getElementById("structure-gallery-title").textContent = `All ${matches.length} Matches`;
   setStructureQuery("structure-gallery-query-label", "structure-gallery-query-text", queryIndex);
   const grid = document.getElementById("structure-gallery-grid");
   grid.innerHTML = matches.map((match, i) => {
@@ -1258,8 +1270,8 @@ function showStructureGallery() {
   }).join("");
   galleryStructures ??= structureWatcher(grid);
   watchStructures(galleryStructures, grid.querySelectorAll(".structure-gallery-image"));
-  // Opens on the match the popup was showing
-  const current = grid.children[structureModalMatch];
+  // Opens on the match the popup was showing, or at the top when opened from the query's "View gallery"
+  const current = grid.children[structureModalMatch] ?? grid.firstElementChild;
   current.scrollIntoView({ block: "center" });
   current.focus({ preventScroll: true });
 }
@@ -1270,7 +1282,7 @@ function hideStructureModal() {
   if (modal.hidden) return;
   modal.hidden = true;
   setStructureGallery(false);
-  document.querySelector(`.structure-thumb[data-key="${CSS.escape(structureModalOpener)}"]`)?.focus({ preventScroll: true });
+  document.querySelector(structureModalOpener)?.focus({ preventScroll: true });
   structureModalOpener = null;
 }
 

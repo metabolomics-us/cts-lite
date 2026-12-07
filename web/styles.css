@@ -732,6 +732,14 @@ html:has(.cf-modal:not([hidden])) {
   font-size: 1rem;
 }
 
+/* "N matches - View gallery" in small text under a query's type and status pills */
+.query-match-count {
+  margin: -0.25rem 0 1rem;
+  font-family: Arial, sans-serif;
+  font-size: 0.85rem;
+  color: #555;
+}
+
 .query-details {
   display: flex;
   flex-wrap: wrap;
@@ -1715,7 +1723,8 @@ html:has(.cf-modal:not([hidden])) {
   overflow: hidden;
 }
 
-.result-item.collapsed .result-body {
+.result-item.collapsed .result-body,
+.result-item.collapsed .query-match-count {
   display: none;
 }
 
