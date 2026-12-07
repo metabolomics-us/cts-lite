@@ -982,12 +982,21 @@ html:has(.cf-modal:not([hidden])) {
 }
 
 /* The clamp sits on the text, not the padded box, so a third line cannot show in the padding */
-.structure-modal-query span {
+.structure-modal-query-text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
+}
+
+/* "Query N" small at the top of the query box */
+.structure-modal-query-label {
+  display: block;
+  font-family: Arial, sans-serif;
+  font-size: 0.7rem;
+  color: #3f4a55;
+  margin-bottom: 0.3rem;
 }
 
 .structure-modal-match {
@@ -996,9 +1005,32 @@ html:has(.cf-modal:not([hidden])) {
   font-size: 0.85rem;
 }
 
-/* Match, query label and query below the image */
+/* Match, query label and query below the details button */
 .structure-modal-caption {
-  margin-top: 1rem;
+  margin-top: 2rem;
+}
+
+/* Under the image, closes the popup and scrolls to the match's card */
+.structure-details {
+  margin: 0.25rem 0 0 0;
+  padding: 0.25rem 0.5rem;
+  background: none;
+  color: #1a3e68;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: underline;
+  border-radius: 4px;
+}
+
+.structure-details:hover,
+.structure-details:focus {
+  background: none;
+  outline: none;
+}
+
+.structure-details:focus-visible {
+  outline: 2px solid #7aabde;
+  outline-offset: 2px;
 }
 
 .structure-modal-image img {
@@ -1070,33 +1102,27 @@ html:has(.cf-modal:not([hidden])) {
   display: none;
 }
 
-/* Under the query in the single match view, opens the gallery */
+/* "View all" after the match number, opens the gallery */
 .structure-view-all {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 1rem 0 0 0;
-  padding: 0.35rem 0.75rem;
-  background-color: #ffffff;
+  margin: 0;
+  padding: 0;
+  background: none;
   color: #1a3e68;
-  border: 1px solid #c9d3de;
-  border-radius: 4px;
-  font-size: 0.85rem;
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  border-radius: 2px;
 }
 
 .structure-view-all:hover,
 .structure-view-all:focus {
-  background-color: #e9eef4;
+  background: none;
   outline: none;
 }
 
 .structure-view-all:focus-visible {
   outline: 2px solid #7aabde;
   outline-offset: 2px;
-}
-
-.structure-view-all[hidden] {
-  display: none;
 }
 
 /* The gallery fills a wider box. Its title and query stay put while the grid scrolls */

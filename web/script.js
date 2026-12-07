@@ -253,6 +253,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("structure-prev").addEventListener("click", () => { stepStructureMatch(-1); });
   document.getElementById("structure-next").addEventListener("click", () => { stepStructureMatch(1); });
   document.getElementById("structure-view-all").addEventListener("click", showStructureGallery);
+  document.getElementById("structure-details").addEventListener("click", showStructureMatchCard);
   document.getElementById("structure-gallery-grid").addEventListener("click", (e) => {
     const item = e.target.closest(".structure-gallery-item");
     if (!item) return;
@@ -1145,10 +1146,14 @@ function onStructureThumbClick(thumb) {
     loadStructure(thumb, pageStructures);
     return;
   }
+  structureModalOpener = thumb.dataset.key;
   showStructureMatch(Number(thumb.dataset.queryIndex), Number(thumb.dataset.matchIndex));
   document.getElementById("structure-modal").hidden = false;
   document.getElementById("structure-modal-close").focus();
 }
+
+// The key of the thumbnail that opened the popup, focused again when it closes
+let structureModalOpener = null;
 
 // The query and match the popup shows. The previous and next buttons step through that query's matches
 let structureModalQuery = 0;
@@ -1167,10 +1172,10 @@ function setStructureGallery(gallery) {
   if (!gallery && galleryStructures) watchStructures(galleryStructures, []);
 }
 
-// "Query N:" with its query in the gray box, "from" is only shown if multiple matches
-function setStructureQuery(labelId, textId, queryIndex, afterMatch) {
+// The gray query box, "Query N" above and the query itself below
+function setStructureQuery(labelId, textId, queryIndex) {
   const query = allData[queryIndex].query;
-  document.getElementById(labelId).textContent = `${afterMatch ? "from " : ""}Query ${queryIndex + 1}:`;
+  document.getElementById(labelId).textContent = `Query ${queryIndex + 1}`;
   const text = document.getElementById(textId);
   text.textContent = query;
   text.parentElement.title = query;
@@ -1190,10 +1195,9 @@ function showStructureMatch(queryIndex, matchIndex) {
   title.href = `https://pubchem.ncbi.nlm.nih.gov/compound/${encodeURIComponent(cid)}`;
   document.getElementById("structure-modal-cid").textContent = `PubChem CID ${cid}`;
   // With all hits requested every popup shows its match number, 1 of 1 included
-  const matchLine = document.getElementById("structure-modal-match");
-  matchLine.hidden = !allHitsRequested;
-  matchLine.textContent = `Match ${matchIndex + 1} of ${matches.length}`;
-  setStructureQuery("structure-modal-query-label", "structure-modal-query-text", queryIndex, !matchLine.hidden);
+  document.getElementById("structure-modal-match").hidden = !allHitsRequested;
+  document.getElementById("structure-modal-match-text").textContent = `Match ${matchIndex + 1} of ${matches.length}`;
+  setStructureQuery("structure-modal-query-label", "structure-modal-query-text", queryIndex);
 
   // Stepping and the gallery only exist for a query with more than one match
   const single = matches.length < 2;
@@ -1202,8 +1206,9 @@ function showStructureMatch(queryIndex, matchIndex) {
   prev.hidden = next.hidden = single;
   prev.setAttribute("aria-disabled", String(matchIndex === 0));
   next.setAttribute("aria-disabled", String(matchIndex === matches.length - 1));
-  document.getElementById("structure-view-all").hidden = single;
-  document.getElementById("structure-view-all-text").textContent = `View all ${matches.length} matches`;
+  // "View all" only present on multiple matches, so a lone match reads just "Match 1 of 1"
+  document.getElementById("structure-view-all-group").hidden = single;
+  document.getElementById("structure-view-all").setAttribute("aria-label", `View all ${matches.length} matches`);
 
   const url = structureImageUrl(cid, true);
   const frame = document.getElementById("structure-modal-image");
@@ -1240,7 +1245,7 @@ function showStructureGallery() {
   const queryIndex = structureModalQuery;
   const matches = allData[queryIndex].matches;
   document.getElementById("structure-gallery-title").textContent = `All ${matches.length} matches`;
-  setStructureQuery("structure-gallery-query-label", "structure-gallery-query-text", queryIndex, true);
+  setStructureQuery("structure-gallery-query-label", "structure-gallery-query-text", queryIndex);
   const grid = document.getElementById("structure-gallery-grid");
   grid.innerHTML = matches.map((match, i) => {
     const cid = String(match.identifier);
@@ -1259,14 +1264,24 @@ function showStructureGallery() {
   current.focus({ preventScroll: true });
 }
 
-// Closing focuses the card thumbnail of the match the popup ended on, which scrolls the page to it
+// Closing focuses the thumbnail that opened the popup without scrolling, so the page stays where it was
 function hideStructureModal() {
   const modal = document.getElementById("structure-modal");
   if (modal.hidden) return;
   modal.hidden = true;
   setStructureGallery(false);
-  const cid = String(allData[structureModalQuery]?.matches?.[structureModalMatch]?.identifier);
-  document.querySelector(`.structure-thumb[data-key="${CSS.escape(`${structureModalQuery}:${cid}`)}"]`)?.focus();
+  document.querySelector(`.structure-thumb[data-key="${CSS.escape(structureModalOpener)}"]`)?.focus({ preventScroll: true });
+  structureModalOpener = null;
+}
+
+// "View compound details" closes the popup and scrolls to the card of the match it was showing. Centered, since the
+// fixed navbar would cover a card scrolled to the top
+function showStructureMatchCard() {
+  const cid = String(allData[structureModalQuery].matches[structureModalMatch].identifier);
+  hideStructureModal();
+  const thumb = document.querySelector(`.structure-thumb[data-key="${CSS.escape(`${structureModalQuery}:${cid}`)}"]`);
+  thumb?.closest(".match-item").scrollIntoView({ block: "center", behavior: "smooth" });
+  thumb?.focus({ preventScroll: true });
 }
 
 function escapeHtml(text) {
