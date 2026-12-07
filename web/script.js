@@ -248,8 +248,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const structureModal = document.getElementById("structure-modal");
   document.getElementById("structure-modal-close").addEventListener("click", hideStructureModal);
   structureModal.addEventListener("click", (e) => {
-    // The backdrop, or the frame's space around the box and its buttons
-    if (e.target === structureModal || e.target.id === "structure-modal-frame") hideStructureModal();
+    if (e.target === structureModal) hideStructureModal(); // click on the backdrop to close
   });
   document.getElementById("structure-prev").addEventListener("click", () => { stepStructureMatch(-1); });
   document.getElementById("structure-next").addEventListener("click", () => { stepStructureMatch(1); });
