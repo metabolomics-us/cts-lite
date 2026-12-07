@@ -670,6 +670,12 @@ button:disabled {
   display: none;
 }
 
+/* The page behind an open popup does not scroll. The scrollbar's space stays reserved so nothing shifts sideways */
+html:has(.cf-modal:not([hidden])) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
 .cf-modal-box {
   position: relative;
   background: #ffffff;
