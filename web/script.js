@@ -3,8 +3,12 @@ let currentPage = 1;
 let pageSize = 10;
 let activeController = null;
 let classyfireRequested = false; // did this request use ClassyFire? classyfireEnabled tracks current checkbox state
+let allHitsRequested = false; // was this request sent with Top Hit Only off? Snapshot like classyfireRequested
 let activeFilter = "all"; // match-status class from getMatchStatus, defaults to "all"
 let hiddenFields = new Set(); // JSON keys of compound fields hidden by user
+const loadedStructures = new Set(); // Image URLs already loaded, redrawn at once from the browser cache
+const failedStructures = new Set(); // Image URLs PubChem could not serve, not asked again
+const loadingStructures = new Set(); // Image URLs in flight, a re-render joins them without waiting out the dwell again
 
 // Result columns that are always present, regardless of hidden fields
 const RESULT_COLUMNS = ["query", "query_type", "converted_query", "found_match", "match_level", "error_message"];
@@ -24,6 +28,10 @@ const COMPOUND_FIELDS = [
   { key: "cas_ids", column: "cas_ids" },
   { key: "hmdb_ids", column: "hmdb_ids" },
 ];
+
+// Fields shown on the cards only, never downloaded. structure is the PubChem 2D image
+const DISPLAY_FIELDS = ["structure"];
+const FIELD_KEYS = [...COMPOUND_FIELDS.map(f => f.key), ...DISPLAY_FIELDS];
 
 // ClassyFire keys, written as classyfire_<key> CSV columns
 const CLASSYFIRE_KEYS = ["kingdom", "superclass", "class", "subclass", "direct_parent", "description", "error"];
@@ -236,6 +244,16 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.key === "Escape") hideCfDownModal();
   });
 
+  // Structure popup opened from a match card's thumbnail
+  const structureModal = document.getElementById("structure-modal");
+  document.getElementById("structure-modal-close").addEventListener("click", hideStructureModal);
+  structureModal.addEventListener("click", (e) => {
+    if (e.target === structureModal) hideStructureModal(); // click on the backdrop
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") hideStructureModal();
+  });
+
   // Pagination buttons (set up once, always reference current allData/currentPage)
   document.getElementById("prev-page").addEventListener("click", () => {
     goToPage(currentPage - 1);
@@ -325,7 +343,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   // Selects every field while any is hidden, otherwise deselects them all
   document.getElementById("fields-select-toggle").addEventListener("click", () => {
-    setHiddenFields(hiddenFields.size > 0 ? new Set() : new Set(COMPOUND_FIELDS.map(f => f.key)));
+    setHiddenFields(hiddenFields.size > 0 ? new Set() : new Set(FIELD_KEYS));
   });
 
   // Download menu
@@ -458,6 +476,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const firstBlockMatches = document.getElementById("first-block-matches").checked;
     const classyfireEnabled = document.getElementById("classyfire-enabled").checked;
     classyfireRequested = classyfireEnabled; // snapshot for displayResults (survives later toggling from the settings panel)
+    allHitsRequested = !topHitOnly;
     let url = "/match?";
     if (!topHitOnly) {
       url += "&top_hit_only=false";
@@ -548,6 +567,7 @@ document.addEventListener("DOMContentLoaded", () => {
         await consumeMatchStream(response, {
           onMatches: (msg) => {
             allData = msg.results || [];
+            resetStructures();
             currentPage = 1;
             output.textContent = "";
             downloadButtons.style.display = "flex";
@@ -601,6 +621,7 @@ document.addEventListener("DOMContentLoaded", () => {
       } else {
         // Non-streaming path, a single JSON array
         allData = await response.json();
+        resetStructures();
         currentPage = 1;
         clearTimeout(slowTimer);
 
@@ -661,7 +682,7 @@ function buildCsv() {
 
 // The JSON download of the current results (does not download hidden fields)
 function buildJson() {
-  const data = hiddenFields.size === 0 ? allData : allData.map(r => !r.matches ? r : {
+  const data = !COMPOUND_FIELDS.some(f => hiddenFields.has(f.key)) ? allData : allData.map(r => !r.matches ? r : {
     ...r,
     matches: r.matches.map(m => Object.fromEntries(Object.entries(m).filter(([k]) => !hiddenFields.has(k)))),
   });
@@ -821,7 +842,7 @@ function displayResults(data, outputElement) {
   // The card title keeps the compound name and PubChem link whatever the field menu hides
   const shown = (key) => !hiddenFields.has(key);
   // Hide horizontal line if no fields are selected and classyfire is off
-  const hasDetails = hiddenFields.size < COMPOUND_FIELDS.length || classyfireRequested;
+  const hasDetails = COMPOUND_FIELDS.some(f => !hiddenFields.has(f.key)) || classyfireRequested;
   data.forEach(({ result, i: queryIndex }, index) => {
     // A pending row still carries the local miss message, which the PubChem answer will replace
     const errorHtml = result.error_message && !result.pending
@@ -833,8 +854,11 @@ function displayResults(data, outputElement) {
           ${i > 0 ? "<br>" : ""}
           <div class="match-item">
             <div class="match-header">
-              MATCH${result.matches.length > 1 ? ` ${i + 1}` : ""} &mdash;
-              <strong><a href="https://pubchem.ncbi.nlm.nih.gov/compound/${match.identifier}" target="_blank" class="match-title-link">${escapeHtml(match.compound_name || "Unnamed Compound").toUpperCase()}</a></strong>
+              ${shown("structure") ? structureThumbHtml(queryIndex, match, result.query, i + 1, result.matches.length) : ""}
+              <span>
+                MATCH${result.matches.length > 1 ? ` ${i + 1}` : ""} &mdash;
+                <strong><a href="https://pubchem.ncbi.nlm.nih.gov/compound/${match.identifier}" target="_blank" class="match-title-link">${escapeHtml(match.compound_name || "Unnamed Compound").toUpperCase()}</a></strong>
+              </span>
             </div>
             ${hasDetails ? "<hr>" : ""}
             <div class="match-details">
@@ -919,6 +943,10 @@ function displayResults(data, outputElement) {
       });
     });
 
+    resultDiv.querySelectorAll(".structure-thumb").forEach(thumb => {
+      thumb.addEventListener("click", () => { onStructureThumbClick(thumb); });
+    });
+
     const expandBtn = resultDiv.querySelector(".query-type-expandable-btn");
     if (expandBtn) {
       expandBtn.addEventListener("click", () => {
@@ -934,6 +962,7 @@ function displayResults(data, outputElement) {
       outputElement.insertAdjacentHTML("beforeend", '<hr class="result-separator">');
     }
   });
+  observeStructures(outputElement);
 }
 
 // How many CAS or HMDB IDs a match card shows before "+N more"
@@ -946,6 +975,176 @@ function idListHtml(ids) {
   const extra = ids.length - ID_PREVIEW_COUNT;
   return `${items(ids.slice(0, ID_PREVIEW_COUNT))}<div class="id-more" hidden>${items(ids.slice(ID_PREVIEW_COUNT))}</div>`
     + `<button type="button" class="id-more-btn" aria-expanded="false" data-more="+${extra} more">+${extra} more</button>`;
+}
+
+// A thumbnail loads only after staying in view this long, so scrolling past matches doesn't fetch them wastefully
+const STRUCTURE_DWELL_MS = 150;
+
+// Dwell timers by "queryIndex:cid", not by element, so the stream's re-renders do not restart them
+const structureTimers = new Map();
+// The thumbnail currently drawn for each key still waiting to load
+const structureThumbs = new Map();
+
+const structureObserver = new IntersectionObserver(entries => {
+  entries.forEach(({ target, isIntersecting }) => {
+    const key = target.dataset.key;
+    if (!isIntersecting) {
+      clearTimeout(structureTimers.get(key));
+      structureTimers.delete(key);
+    } else if (!structureTimers.has(key)) {
+      structureTimers.set(key, setTimeout(() => {
+        structureTimers.delete(key);
+        const thumb = structureThumbs.get(key);
+        if (thumb?.isConnected) loadStructure(thumb);
+      }, STRUCTURE_DWELL_MS));
+    }
+  });
+}, { rootMargin: "100px" });
+
+// PubChem PUG REST 2D structure image for a CID. The thumbnail uses image_size=small, a 100x100 render without
+// atom labels that is fine at 44px. The popup's 300x300 render is a separate request, made only on click
+function structureImageUrl(cid, large = false) {
+  return `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${encodeURIComponent(cid)}/PNG${large ? "" : "?image_size=small"}`;
+}
+
+// "No image" does not fit the thumbnail, so it shows n/a and says the rest in its tooltip
+const STRUCTURE_THUMB_FAILED = '<span class="structure-error">n/a</span>';
+const STRUCTURE_THUMB_FAILED_TITLE = "No image from PubChem, click to retry";
+
+function resetStructures() {
+  structureTimers.forEach(clearTimeout);
+  structureTimers.clear();
+}
+
+// The small thumbnail before a match card's title. Its image is only fetched once it has been in view
+function structureThumbHtml(queryIndex, match, query, matchNumber, matchCount) {
+  if (!match.identifier) return "";
+  const cid = String(match.identifier);
+  const key = `${queryIndex}:${cid}`;
+  const url = structureImageUrl(cid);
+  const attr = (text) => escapeHtml(text).replace(/"/g, "&quot;");
+  const name = attr(match.compound_name || `CID ${cid}`);
+  const failed = failedStructures.has(url);
+  const content = failed
+    ? STRUCTURE_THUMB_FAILED
+    : loadedStructures.has(url)
+      ? `<img src="${url}" alt="">`
+      : '<span class="inline-spinner" aria-hidden="true"></span><img alt="" hidden>';
+  return `<button type="button" class="structure-thumb" data-key="${escapeHtml(key)}" data-cid="${escapeHtml(cid)}" data-name="${name}" data-query-index="${queryIndex}" data-query="${attr(query)}" data-match="${matchNumber}" data-matches="${matchCount}" aria-haspopup="dialog" aria-label="View 2D structure of ${name}" title="${failed ? STRUCTURE_THUMB_FAILED_TITLE : "View structure"}">${content}</button>`;
+}
+
+// Watches the thumbnails still waiting to load. The previous page's elements are dropped, and so are timers of keys no longer drawn
+function observeStructures(outputElement) {
+  structureObserver.disconnect();
+  structureThumbs.clear();
+  outputElement.querySelectorAll(".structure-thumb").forEach(thumb => {
+    if (!thumb.querySelector("img[hidden]")) return;
+    if (loadingStructures.has(structureImageUrl(thumb.dataset.cid))) {
+      loadStructure(thumb);
+      return;
+    }
+    structureThumbs.set(thumb.dataset.key, thumb);
+    structureObserver.observe(thumb);
+  });
+  structureTimers.forEach((timer, key) => {
+    if (!structureThumbs.has(key)) {
+      clearTimeout(timer);
+      structureTimers.delete(key);
+    }
+  });
+}
+
+// Fetches the image at the thumbnail's current size, then swaps out the spinner, or shows a note if PubChem has none
+function loadStructure(thumb) {
+  structureObserver.unobserve(thumb);
+  structureThumbs.delete(thumb.dataset.key);
+  const img = thumb.querySelector("img");
+  if (!img) return;
+  const url = structureImageUrl(thumb.dataset.cid);
+  loadingStructures.add(url);
+  img.addEventListener("load", () => {
+    loadingStructures.delete(url);
+    loadedStructures.add(url);
+    thumb.querySelector(".inline-spinner")?.remove();
+    img.hidden = false;
+  }, { once: true });
+  img.addEventListener("error", () => {
+    loadingStructures.delete(url);
+    failedStructures.add(url);
+    thumb.innerHTML = STRUCTURE_THUMB_FAILED;
+    thumb.title = STRUCTURE_THUMB_FAILED_TITLE;
+  }, { once: true });
+  img.src = url;
+}
+
+// A failed thumbnail retries on click, PubChem may only have been throttling. Otherwise the click opens the popup
+function onStructureThumbClick(thumb) {
+  const url = structureImageUrl(thumb.dataset.cid);
+  if (failedStructures.has(url)) {
+    failedStructures.delete(url);
+    thumb.title = "View structure";
+    thumb.innerHTML = '<span class="inline-spinner" aria-hidden="true"></span><img alt="" hidden>';
+    loadStructure(thumb);
+    return;
+  }
+  showStructureModal(thumb);
+}
+
+// The thumbnail that opened the popup, focused again when it closes
+let structureModalOpener = null;
+
+// Shows the structure large over a darkened page, one at a time
+function showStructureModal(thumb) {
+  const modal = document.getElementById("structure-modal");
+  const cid = thumb.dataset.cid;
+  const url = structureImageUrl(cid, true);
+  const name = thumb.dataset.name;
+  const title = document.getElementById("structure-modal-title");
+  title.textContent = name;
+  title.title = name;
+  title.href = `https://pubchem.ncbi.nlm.nih.gov/compound/${encodeURIComponent(cid)}`;
+  document.getElementById("structure-modal-cid").textContent = `PubChem CID ${cid}`;
+  const queryText = document.getElementById("structure-modal-query-text");
+  queryText.textContent = thumb.dataset.query;
+  queryText.parentElement.title = thumb.dataset.query;
+  // With all hits requested every popup shows its match number, 1 of 1 included. Top Hit Only always has just one
+  const matchLine = document.getElementById("structure-modal-match");
+  matchLine.hidden = !allHitsRequested;
+  matchLine.textContent = `Match ${thumb.dataset.match} of ${thumb.dataset.matches}`;
+  // "from" only reads right after the match line, a lone query line starts with "Query"
+  const queryNumber = Number(thumb.dataset.queryIndex) + 1;
+  document.getElementById("structure-modal-query-label").textContent = matchLine.hidden ? `Query ${queryNumber}:` : `from Query ${queryNumber}:`;
+
+  const frame = document.getElementById("structure-modal-image");
+  const img = document.createElement("img");
+  img.alt = `2D structure of ${name}`;
+  frame.replaceChildren(img);
+  if (!loadedStructures.has(url)) {
+    const spinner = Object.assign(document.createElement("span"), { className: "inline-spinner" });
+    spinner.setAttribute("aria-hidden", "true");
+    img.hidden = true;
+    frame.prepend(spinner);
+    img.addEventListener("load", () => { loadedStructures.add(url); spinner.remove(); img.hidden = false; }, { once: true });
+    img.addEventListener("error", () => {
+      frame.replaceChildren(Object.assign(document.createElement("span"), {
+        className: "structure-error",
+        textContent: "Structure image unavailable from PubChem",
+      }));
+    }, { once: true });
+  }
+  img.src = url;
+
+  structureModalOpener = thumb;
+  modal.hidden = false;
+  document.getElementById("structure-modal-close").focus();
+}
+
+function hideStructureModal() {
+  const modal = document.getElementById("structure-modal");
+  if (modal.hidden) return;
+  modal.hidden = true;
+  if (structureModalOpener?.isConnected) structureModalOpener.focus();
+  structureModalOpener = null;
 }
 
 function escapeHtml(text) {
