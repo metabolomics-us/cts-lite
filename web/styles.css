@@ -70,11 +70,19 @@ body {
   min-height: 100vh;
 }
 
-/* Version number pill in bottom right */
-.version-stamp {
+/* Footer in bottom right holding the version pill and the license link below it */
+.site-footer {
   position: fixed;
   right: 14px;
   bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Version number pill */
+.version-stamp {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -93,12 +101,22 @@ body {
   border-color: #1a3e68;
 }
 
-/* Too narrow for the pill to clear the 650px cards, so it drops to the end of the page */
+.license-link {
+  color: #777777;
+  font-size: 0.75rem;
+  text-decoration: none;
+}
+
+.license-link:hover,
+.license-link:focus {
+  color: #1a3e68;
+  text-decoration: underline;
+}
+
+/* Too narrow for the footer to clear the 650px cards, so it drops to the end of the page */
 @media (max-width: 880px) {
-  .version-stamp {
+  .site-footer {
     position: static;
-    display: flex;
-    width: fit-content;
     margin: 14px auto;
   }
 }
