@@ -248,10 +248,25 @@ document.addEventListener("DOMContentLoaded", () => {
   const structureModal = document.getElementById("structure-modal");
   document.getElementById("structure-modal-close").addEventListener("click", hideStructureModal);
   structureModal.addEventListener("click", (e) => {
-    if (e.target === structureModal) hideStructureModal(); // click on the backdrop
+    // The backdrop, or the frame's space around the box and its buttons
+    if (e.target === structureModal || e.target.id === "structure-modal-frame") hideStructureModal();
+  });
+  document.getElementById("structure-prev").addEventListener("click", () => { stepStructureMatch(-1); });
+  document.getElementById("structure-next").addEventListener("click", () => { stepStructureMatch(1); });
+  document.getElementById("structure-view-all").addEventListener("click", showStructureGallery);
+  document.getElementById("structure-gallery-grid").addEventListener("click", (e) => {
+    const item = e.target.closest(".structure-gallery-item");
+    if (!item) return;
+    showStructureMatch(structureModalQuery, Number(item.dataset.matchIndex));
+    document.getElementById("structure-view-all").focus();
   });
   document.addEventListener("keydown", (e) => {
+    if (structureModal.hidden) return;
     if (e.key === "Escape") hideStructureModal();
+    // Arrow keys step through matches in the single match view
+    else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && document.getElementById("structure-gallery").hidden) {
+      stepStructureMatch(e.key === "ArrowLeft" ? -1 : 1);
+    }
   });
 
   // Pagination buttons (set up once, always reference current allData/currentPage)
@@ -854,7 +869,7 @@ function displayResults(data, outputElement) {
           ${i > 0 ? "<br>" : ""}
           <div class="match-item">
             <div class="match-header">
-              ${shown("structure") ? structureThumbHtml(queryIndex, match, result.query, i + 1, result.matches.length) : ""}
+              ${shown("structure") ? structureThumbHtml(queryIndex, match, i) : ""}
               <span>
                 MATCH${result.matches.length > 1 ? ` ${i + 1}` : ""} &mdash;
                 <strong><a href="https://pubchem.ncbi.nlm.nih.gov/compound/${match.identifier}" target="_blank" class="match-title-link">${escapeHtml(match.compound_name || "Unnamed Compound").toUpperCase()}</a></strong>
@@ -962,7 +977,7 @@ function displayResults(data, outputElement) {
       outputElement.insertAdjacentHTML("beforeend", '<hr class="result-separator">');
     }
   });
-  observeStructures(outputElement);
+  watchStructures(pageStructures, outputElement.querySelectorAll(".structure-thumb"));
 }
 
 // How many CAS or HMDB IDs a match card shows before "+N more"
@@ -980,46 +995,56 @@ function idListHtml(ids) {
 // A thumbnail loads only after staying in view this long, so scrolling past matches doesn't fetch them wastefully
 const STRUCTURE_DWELL_MS = 150;
 
-// Dwell timers by "queryIndex:cid", not by element, so the stream's re-renders do not restart them
-const structureTimers = new Map();
-// The thumbnail currently drawn for each key still waiting to load
-const structureThumbs = new Map();
-
 // PubChem throttles an IP past 5 requests a second, so thumbnails start loading at most once per gap
 const STRUCTURE_GAP_MS = 250;
-// Keys past their dwell, waiting for a slot in insertion order. A thumbnail leaving view drops out
-const structureQueue = new Set();
+// Keys past their dwell, waiting for a slot in insertion order, each with the watcher that drew it. A thumbnail leaving view drops out
+const structureQueue = new Map();
 let structureGapTimer = null;
 
-const structureObserver = new IntersectionObserver(entries => {
-  entries.forEach(({ target, isIntersecting }) => {
-    const key = target.dataset.key;
-    if (!isIntersecting) {
-      clearTimeout(structureTimers.get(key));
-      structureTimers.delete(key);
-      structureQueue.delete(key);
-    } else if (!structureTimers.has(key) && !structureQueue.has(key)) {
-      structureTimers.set(key, setTimeout(() => {
-        structureTimers.delete(key);
-        queueStructure(key);
-      }, STRUCTURE_DWELL_MS));
-    }
-  });
-}, { rootMargin: "100px" });
+// Watches thumbnails in view of root (the page when null) and queues each one that stays STRUCTURE_DWELL_MS
+function structureWatcher(root) {
+  const watcher = {
+    // Dwell timers by key, not by element, so the stream's re-renders do not restart them
+    timers: new Map(),
+    // The thumbnail currently drawn for each key still waiting to load
+    thumbs: new Map(),
+  };
+  watcher.observer = new IntersectionObserver(entries => {
+    entries.forEach(({ target, isIntersecting }) => {
+      const key = target.dataset.key;
+      if (!isIntersecting) {
+        clearTimeout(watcher.timers.get(key));
+        watcher.timers.delete(key);
+        structureQueue.delete(key);
+      } else if (!watcher.timers.has(key) && !structureQueue.has(key)) {
+        watcher.timers.set(key, setTimeout(() => {
+          watcher.timers.delete(key);
+          queueStructure(key, watcher);
+        }, STRUCTURE_DWELL_MS));
+      }
+    });
+  }, { root, rootMargin: "100px" });
+  return watcher;
+}
 
-function queueStructure(key) {
-  structureQueue.add(key);
+// Match card thumbnails, keyed "queryIndex:cid"
+const pageStructures = structureWatcher(null);
+// Gallery thumbnails, keyed "g:queryIndex:cid" so they never share a queue entry with the page. Made on first open, it watches the gallery's scrolling grid
+let galleryStructures = null;
+
+function queueStructure(key, watcher) {
+  structureQueue.set(key, watcher);
   if (!structureGapTimer) loadNextStructure();
 }
 
 // Starts the next queued thumbnail still drawn, then waits out the gap before the next one
 function loadNextStructure() {
   structureGapTimer = null;
-  for (const key of structureQueue) {
+  for (const [key, watcher] of structureQueue) {
     structureQueue.delete(key);
-    const thumb = structureThumbs.get(key);
+    const thumb = watcher.thumbs.get(key);
     if (thumb?.isConnected) {
-      loadStructure(thumb);
+      loadStructure(thumb, watcher);
       structureGapTimer = setTimeout(loadNextStructure, STRUCTURE_GAP_MS);
       return;
     }
@@ -1037,56 +1062,60 @@ const STRUCTURE_THUMB_FAILED = '<span class="structure-error">n/a</span>';
 const STRUCTURE_THUMB_FAILED_TITLE = "No image from PubChem, click to retry";
 
 function resetStructures() {
-  structureTimers.forEach(clearTimeout);
-  structureTimers.clear();
+  pageStructures.timers.forEach(clearTimeout);
+  pageStructures.timers.clear();
   structureQueue.clear();
 }
 
-// The small thumbnail before a match card's title. Its image is only fetched once it has been in view
-function structureThumbHtml(queryIndex, match, query, matchNumber, matchCount) {
-  if (!match.identifier) return "";
-  const cid = String(match.identifier);
-  const key = `${queryIndex}:${cid}`;
-  const url = structureImageUrl(cid);
-  const attr = (text) => escapeHtml(text).replace(/"/g, "&quot;");
-  const name = attr(match.compound_name || `CID ${cid}`);
-  const failed = failedStructures.has(url);
-  const content = failed
-    ? STRUCTURE_THUMB_FAILED
-    : loadedStructures.has(url)
-      ? `<img src="${url}" alt="">`
-      : '<span class="inline-spinner" aria-hidden="true"></span><img alt="" hidden>';
-  return `<button type="button" class="structure-thumb" data-key="${escapeHtml(key)}" data-cid="${escapeHtml(cid)}" data-name="${name}" data-query-index="${queryIndex}" data-query="${attr(query)}" data-match="${matchNumber}" data-matches="${matchCount}" aria-haspopup="dialog" aria-label="View 2D structure of ${name}" title="${failed ? STRUCTURE_THUMB_FAILED_TITLE : "View structure"}">${content}</button>`;
+// Escapes text for a double-quoted HTML attribute
+function escapeAttr(text) {
+  return escapeHtml(text).replace(/"/g, "&quot;");
 }
 
-// Watches the thumbnails still waiting to load. The previous page's elements are dropped, and so are timers of keys no longer drawn
-function observeStructures(outputElement) {
-  structureObserver.disconnect();
-  structureThumbs.clear();
-  outputElement.querySelectorAll(".structure-thumb").forEach(thumb => {
+// A thumbnail's inside: the image when the browser has it, n/a when PubChem had none, else a spinner until it loads
+function structureThumbContent(url) {
+  return failedStructures.has(url) ? STRUCTURE_THUMB_FAILED
+    : loadedStructures.has(url) ? `<img src="${url}" alt="">`
+    : '<span class="inline-spinner" aria-hidden="true"></span><img alt="" hidden>';
+}
+
+// The small thumbnail before a match card's title. Its image is only fetched once it has been in view
+function structureThumbHtml(queryIndex, match, matchIndex) {
+  if (!match.identifier) return "";
+  const cid = String(match.identifier);
+  const name = escapeAttr(match.compound_name || `CID ${cid}`);
+  const failed = failedStructures.has(structureImageUrl(cid));
+  return `<button type="button" class="structure-thumb" data-key="${escapeAttr(`${queryIndex}:${cid}`)}" data-cid="${escapeAttr(cid)}" data-query-index="${queryIndex}" data-match-index="${matchIndex}" aria-haspopup="dialog" aria-label="View 2D structure of ${name}" title="${failed ? STRUCTURE_THUMB_FAILED_TITLE : "View structure"}">${structureThumbContent(structureImageUrl(cid))}</button>`;
+}
+
+// Watches the thumbnails still waiting to load. The previous drawing's elements are dropped, and so are timers and queue entries of keys no longer drawn
+function watchStructures(watcher, thumbs) {
+  watcher.observer.disconnect();
+  watcher.thumbs.clear();
+  thumbs.forEach(thumb => {
     if (!thumb.querySelector("img[hidden]")) return;
     if (loadingStructures.has(structureImageUrl(thumb.dataset.cid))) {
-      loadStructure(thumb);
+      loadStructure(thumb, watcher);
       return;
     }
-    structureThumbs.set(thumb.dataset.key, thumb);
-    structureObserver.observe(thumb);
+    watcher.thumbs.set(thumb.dataset.key, thumb);
+    watcher.observer.observe(thumb);
   });
-  structureTimers.forEach((timer, key) => {
-    if (!structureThumbs.has(key)) {
+  watcher.timers.forEach((timer, key) => {
+    if (!watcher.thumbs.has(key)) {
       clearTimeout(timer);
-      structureTimers.delete(key);
+      watcher.timers.delete(key);
     }
   });
-  structureQueue.forEach(key => {
-    if (!structureThumbs.has(key)) structureQueue.delete(key);
+  structureQueue.forEach((owner, key) => {
+    if (owner === watcher && !watcher.thumbs.has(key)) structureQueue.delete(key);
   });
 }
 
 // Fetches the image at the thumbnail's current size, then swaps out the spinner, or shows a note if PubChem has none
-function loadStructure(thumb) {
-  structureObserver.unobserve(thumb);
-  structureThumbs.delete(thumb.dataset.key);
+function loadStructure(thumb, watcher) {
+  watcher.observer.unobserve(thumb);
+  watcher.thumbs.delete(thumb.dataset.key);
   const img = thumb.querySelector("img");
   if (!img) return;
   const url = structureImageUrl(thumb.dataset.cid);
@@ -1101,7 +1130,8 @@ function loadStructure(thumb) {
     loadingStructures.delete(url);
     failedStructures.add(url);
     thumb.innerHTML = STRUCTURE_THUMB_FAILED;
-    thumb.title = STRUCTURE_THUMB_FAILED_TITLE;
+    // A gallery click opens the match instead of retrying, so only card thumbnails say "click to retry"
+    if (watcher === pageStructures) thumb.title = STRUCTURE_THUMB_FAILED_TITLE;
   }, { once: true });
   img.src = url;
 }
@@ -1113,67 +1143,131 @@ function onStructureThumbClick(thumb) {
     failedStructures.delete(url);
     thumb.title = "View structure";
     thumb.innerHTML = '<span class="inline-spinner" aria-hidden="true"></span><img alt="" hidden>';
-    loadStructure(thumb);
+    loadStructure(thumb, pageStructures);
     return;
   }
-  showStructureModal(thumb);
+  showStructureMatch(Number(thumb.dataset.queryIndex), Number(thumb.dataset.matchIndex));
+  document.getElementById("structure-modal").hidden = false;
+  document.getElementById("structure-modal-close").focus();
 }
 
-// The thumbnail that opened the popup, focused again when it closes
-let structureModalOpener = null;
+// The query and match the popup shows. The previous and next buttons step through that query's matches
+let structureModalQuery = 0;
+let structureModalMatch = 0;
+// Waits out STRUCTURE_DWELL_MS before fetching the large image, so arrowing through matches only fetches where it stops
+let structureImageTimer = null;
 
-// Shows the structure large over a darkened page, one at a time
-function showStructureModal(thumb) {
-  const modal = document.getElementById("structure-modal");
-  const cid = thumb.dataset.cid;
-  const url = structureImageUrl(cid, true);
-  const name = thumb.dataset.name;
+// Switches the popup between one match and the gallery of all the query's matches
+function setStructureGallery(gallery) {
+  const frame = document.getElementById("structure-modal-frame");
+  frame.classList.toggle("gallery", gallery);
+  frame.setAttribute("aria-labelledby", gallery ? "structure-gallery-title" : "structure-modal-title");
+  document.getElementById("structure-focus").hidden = gallery;
+  document.getElementById("structure-gallery").hidden = !gallery;
+  clearTimeout(structureImageTimer);
+  if (!gallery && galleryStructures) watchStructures(galleryStructures, []);
+}
+
+// "Query N:" with its query in the gray box, "from" is only shown if multiple matches
+function setStructureQuery(labelId, textId, queryIndex, afterMatch) {
+  const query = allData[queryIndex].query;
+  document.getElementById(labelId).textContent = `${afterMatch ? "from " : ""}Query ${queryIndex + 1}:`;
+  const text = document.getElementById(textId);
+  text.textContent = query;
+  text.parentElement.title = query;
+}
+
+// Shows one match large over a darkened page
+function showStructureMatch(queryIndex, matchIndex) {
+  setStructureGallery(false);
+  structureModalQuery = queryIndex;
+  structureModalMatch = matchIndex;
+  const matches = allData[queryIndex].matches;
+  const cid = String(matches[matchIndex].identifier);
+  const name = matches[matchIndex].compound_name || `CID ${cid}`;
   const title = document.getElementById("structure-modal-title");
   title.textContent = name;
   title.title = name;
   title.href = `https://pubchem.ncbi.nlm.nih.gov/compound/${encodeURIComponent(cid)}`;
   document.getElementById("structure-modal-cid").textContent = `PubChem CID ${cid}`;
-  const queryText = document.getElementById("structure-modal-query-text");
-  queryText.textContent = thumb.dataset.query;
-  queryText.parentElement.title = thumb.dataset.query;
-  // With all hits requested every popup shows its match number, 1 of 1 included. Top Hit Only always has just one
+  // With all hits requested every popup shows its match number, 1 of 1 included
   const matchLine = document.getElementById("structure-modal-match");
   matchLine.hidden = !allHitsRequested;
-  matchLine.textContent = `Match ${thumb.dataset.match} of ${thumb.dataset.matches}`;
-  // "from" only reads right after the match line, a lone query line starts with "Query"
-  const queryNumber = Number(thumb.dataset.queryIndex) + 1;
-  document.getElementById("structure-modal-query-label").textContent = matchLine.hidden ? `Query ${queryNumber}:` : `from Query ${queryNumber}:`;
+  matchLine.textContent = `Match ${matchIndex + 1} of ${matches.length}`;
+  setStructureQuery("structure-modal-query-label", "structure-modal-query-text", queryIndex, !matchLine.hidden);
 
+  // Stepping and the gallery only exist for a query with more than one match
+  const single = matches.length < 2;
+  const prev = document.getElementById("structure-prev");
+  const next = document.getElementById("structure-next");
+  prev.hidden = next.hidden = single;
+  prev.setAttribute("aria-disabled", String(matchIndex === 0));
+  next.setAttribute("aria-disabled", String(matchIndex === matches.length - 1));
+  document.getElementById("structure-view-all").hidden = single;
+  document.getElementById("structure-view-all-text").textContent = `View all ${matches.length} matches`;
+
+  const url = structureImageUrl(cid, true);
   const frame = document.getElementById("structure-modal-image");
   const img = document.createElement("img");
   img.alt = `2D structure of ${name}`;
-  frame.replaceChildren(img);
-  if (!loadedStructures.has(url)) {
-    const spinner = Object.assign(document.createElement("span"), { className: "inline-spinner" });
-    spinner.setAttribute("aria-hidden", "true");
-    img.hidden = true;
-    frame.prepend(spinner);
-    img.addEventListener("load", () => { loadedStructures.add(url); spinner.remove(); img.hidden = false; }, { once: true });
-    img.addEventListener("error", () => {
-      frame.replaceChildren(Object.assign(document.createElement("span"), {
-        className: "structure-error",
-        textContent: "Structure image unavailable from PubChem",
-      }));
-    }, { once: true });
+  if (loadedStructures.has(url)) {
+    img.src = url;
+    frame.replaceChildren(img);
+    return;
   }
-  img.src = url;
-
-  structureModalOpener = thumb;
-  modal.hidden = false;
-  document.getElementById("structure-modal-close").focus();
+  const spinner = Object.assign(document.createElement("span"), { className: "inline-spinner" });
+  spinner.setAttribute("aria-hidden", "true");
+  img.hidden = true;
+  frame.replaceChildren(spinner, img);
+  img.addEventListener("load", () => { loadedStructures.add(url); spinner.remove(); img.hidden = false; }, { once: true });
+  img.addEventListener("error", () => {
+    frame.replaceChildren(Object.assign(document.createElement("span"), {
+      className: "structure-error",
+      textContent: "Structure image unavailable from PubChem",
+    }));
+  }, { once: true });
+  structureImageTimer = setTimeout(() => { img.src = url; }, STRUCTURE_DWELL_MS);
 }
 
+function stepStructureMatch(step) {
+  const matchIndex = structureModalMatch + step;
+  if (matchIndex < 0 || matchIndex >= allData[structureModalQuery].matches.length) return;
+  showStructureMatch(structureModalQuery, matchIndex);
+}
+
+// All the query's matches in order as small images, loaded through the same paced queue as the cards
+function showStructureGallery() {
+  setStructureGallery(true);
+  const queryIndex = structureModalQuery;
+  const matches = allData[queryIndex].matches;
+  document.getElementById("structure-gallery-title").textContent = `All ${matches.length} matches`;
+  setStructureQuery("structure-gallery-query-label", "structure-gallery-query-text", queryIndex, true);
+  const grid = document.getElementById("structure-gallery-grid");
+  grid.innerHTML = matches.map((match, i) => {
+    const cid = String(match.identifier);
+    const name = escapeAttr(match.compound_name || `CID ${cid}`);
+    return `<button type="button" class="structure-gallery-item${i === structureModalMatch ? " current" : ""}" data-match-index="${i}" title="${name}">
+      <span class="structure-gallery-image" data-key="${escapeAttr(`g:${queryIndex}:${cid}`)}" data-cid="${escapeAttr(cid)}">${structureThumbContent(structureImageUrl(cid))}</span>
+      <span class="structure-gallery-match">Match ${i + 1}</span>
+      <span class="structure-gallery-name">${name}</span>
+    </button>`;
+  }).join("");
+  galleryStructures ??= structureWatcher(grid);
+  watchStructures(galleryStructures, grid.querySelectorAll(".structure-gallery-image"));
+  // Opens on the match the popup was showing
+  const current = grid.children[structureModalMatch];
+  current.scrollIntoView({ block: "center" });
+  current.focus({ preventScroll: true });
+}
+
+// Closing focuses the card thumbnail of the match the popup ended on, which scrolls the page to it
 function hideStructureModal() {
   const modal = document.getElementById("structure-modal");
   if (modal.hidden) return;
   modal.hidden = true;
-  if (structureModalOpener?.isConnected) structureModalOpener.focus();
-  structureModalOpener = null;
+  setStructureGallery(false);
+  const cid = String(allData[structureModalQuery]?.matches?.[structureModalMatch]?.identifier);
+  document.querySelector(`.structure-thumb[data-key="${CSS.escape(`${structureModalQuery}:${cid}`)}"]`)?.focus();
 }
 
 function escapeHtml(text) {

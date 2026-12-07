@@ -948,6 +948,7 @@ html:has(.cf-modal:not([hidden])) {
   -webkit-line-clamp: 3;
   line-clamp: 3;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .structure-modal-cid {
@@ -1004,6 +1005,220 @@ html:has(.cf-modal:not([hidden])) {
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+
+/* The popup box with its previous and next buttons on either side */
+.structure-modal-frame {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 360px) 2.75rem;
+  grid-template-areas: "prev box next";
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.structure-modal-frame .structure-modal-box {
+  grid-area: box;
+}
+
+.structure-nav-prev {
+  grid-area: prev;
+}
+
+.structure-nav-next {
+  grid-area: next;
+}
+
+.structure-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: 0;
+  padding: 0;
+  background-color: #ffffff;
+  color: #1a3e68;
+  border-radius: 50%;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+
+.structure-nav:hover,
+.structure-nav:focus {
+  background-color: #e9eef4;
+  outline: none;
+}
+
+.structure-nav:focus-visible {
+  outline: 2px solid #7aabde;
+  outline-offset: 2px;
+}
+
+/* At the first or last match the button stays focusable but does nothing */
+.structure-nav[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.structure-nav[aria-disabled="true"]:hover {
+  background-color: #ffffff;
+}
+
+.structure-nav[hidden],
+.structure-modal-frame.gallery .structure-nav {
+  display: none;
+}
+
+/* Under the query in the single match view, opens the gallery */
+.structure-view-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 1rem 0 0 0;
+  padding: 0.35rem 0.75rem;
+  background-color: #ffffff;
+  color: #1a3e68;
+  border: 1px solid #c9d3de;
+  border-radius: 4px;
+  font-size: 0.85rem;
+}
+
+.structure-view-all:hover,
+.structure-view-all:focus {
+  background-color: #e9eef4;
+  outline: none;
+}
+
+.structure-view-all:focus-visible {
+  outline: 2px solid #7aabde;
+  outline-offset: 2px;
+}
+
+.structure-view-all[hidden] {
+  display: none;
+}
+
+/* The gallery fills a wider box. Its title and query stay put while the grid scrolls */
+.structure-modal-frame.gallery {
+  grid-template-columns: minmax(0, 760px);
+  grid-template-areas: "box";
+}
+
+.structure-modal-frame.gallery .structure-modal-box {
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.structure-gallery:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The padding leaves room for the focus outline inside the scrolling area */
+.structure-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 4px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.structure-gallery-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.5rem;
+  background-color: #ffffff;
+  color: #1a3e68;
+  border: 1px solid #e9ecef;
+  border-radius: 6px;
+  font-weight: normal;
+  cursor: zoom-in;
+}
+
+.structure-gallery-item:hover,
+.structure-gallery-item:focus {
+  background-color: #ffffff;
+  outline: none;
+}
+
+.structure-gallery-item:hover {
+  border-color: #7aabde;
+}
+
+.structure-gallery-item:focus-visible {
+  outline: 2px solid #7aabde;
+  outline-offset: 2px;
+}
+
+/* The match the popup was showing when the gallery opened */
+.structure-gallery-item.current {
+  border-color: #1a3e68;
+  border-width: 3px;
+}
+
+/* PubChem's small render at its own 100px, the same image the card thumbnails load */
+.structure-gallery-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100px;
+  height: 100px;
+  overflow: hidden;
+  background-color: #f5f5f5;
+  border-radius: 4px;
+}
+
+.structure-gallery-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.structure-gallery-match {
+  color: #465766;
+  font-size: 0.75rem;
+}
+
+/* Long names stop at 2 lines, the full name is in the tooltip */
+.structure-gallery-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Too narrow for buttons beside the box, so they sit side by side below it */
+@media (max-width: 540px) {
+  .structure-modal-frame {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: "box box" "prev next";
+  }
+
+  .structure-nav-prev {
+    justify-self: end;
+  }
+
+  .structure-nav-next {
+    justify-self: start;
+  }
+
+  /* Leaves room on screen for the row of buttons */
+  .structure-modal-frame:not(.gallery) .structure-modal-box {
+    max-height: calc(100vh - 5.5rem);
+  }
 }
 
 .structure-error {
