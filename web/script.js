@@ -985,21 +985,46 @@ const structureTimers = new Map();
 // The thumbnail currently drawn for each key still waiting to load
 const structureThumbs = new Map();
 
+// PubChem throttles an IP past 5 requests a second, so thumbnails start loading at most once per gap
+const STRUCTURE_GAP_MS = 250;
+// Keys past their dwell, waiting for a slot in insertion order. A thumbnail leaving view drops out
+const structureQueue = new Set();
+let structureGapTimer = null;
+
 const structureObserver = new IntersectionObserver(entries => {
   entries.forEach(({ target, isIntersecting }) => {
     const key = target.dataset.key;
     if (!isIntersecting) {
       clearTimeout(structureTimers.get(key));
       structureTimers.delete(key);
-    } else if (!structureTimers.has(key)) {
+      structureQueue.delete(key);
+    } else if (!structureTimers.has(key) && !structureQueue.has(key)) {
       structureTimers.set(key, setTimeout(() => {
         structureTimers.delete(key);
-        const thumb = structureThumbs.get(key);
-        if (thumb?.isConnected) loadStructure(thumb);
+        queueStructure(key);
       }, STRUCTURE_DWELL_MS));
     }
   });
 }, { rootMargin: "100px" });
+
+function queueStructure(key) {
+  structureQueue.add(key);
+  if (!structureGapTimer) loadNextStructure();
+}
+
+// Starts the next queued thumbnail still drawn, then waits out the gap before the next one
+function loadNextStructure() {
+  structureGapTimer = null;
+  for (const key of structureQueue) {
+    structureQueue.delete(key);
+    const thumb = structureThumbs.get(key);
+    if (thumb?.isConnected) {
+      loadStructure(thumb);
+      structureGapTimer = setTimeout(loadNextStructure, STRUCTURE_GAP_MS);
+      return;
+    }
+  }
+}
 
 // PubChem PUG REST 2D structure image for a CID. The thumbnail uses image_size=small, a 100x100 render without
 // atom labels that is fine at 44px. The popup's 300x300 render is a separate request, made only on click
@@ -1014,6 +1039,7 @@ const STRUCTURE_THUMB_FAILED_TITLE = "No image from PubChem, click to retry";
 function resetStructures() {
   structureTimers.forEach(clearTimeout);
   structureTimers.clear();
+  structureQueue.clear();
 }
 
 // The small thumbnail before a match card's title. Its image is only fetched once it has been in view
@@ -1051,6 +1077,9 @@ function observeStructures(outputElement) {
       clearTimeout(timer);
       structureTimers.delete(key);
     }
+  });
+  structureQueue.forEach(key => {
+    if (!structureThumbs.has(key)) structureQueue.delete(key);
   });
 }
 
