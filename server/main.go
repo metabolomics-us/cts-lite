@@ -37,9 +37,10 @@ func serveDoc(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, "./web/pages/docs.html")
 }
 
-// serverVersion is reported by the MCP service_info tool and the MCP
-// initialize handshake. Keep in sync with the release stamp in web/index.html
-const serverVersion = "2026.12.07"
+// version is reported by the MCP service_info tool, the MCP initialize
+// handshake and /healthz. The Dockerfile injects the release tag at build time
+// via -ldflags "-X main.version=<tag>"; it stays "dev" for local builds
+var version = "dev"
 
 func main() {
 	// Initialize OpenTelemetry (traces, metrics, logs)
@@ -104,7 +105,11 @@ func main() {
 
 	// MCP endpoint (Streamable HTTP). Public like the REST API; the handler
 	// brings its own CORS, per-IP rate limiting and request logging
-	http.Handle("/mcp", mcp.NewHandler(index, mcp.Options{Version: serverVersion}))
+	http.Handle("/mcp", mcp.NewHandler(index, mcp.Options{Version: version}))
+
+	// Uniform WCMC MCP healthz shape, consumed by wcmc-mcp conform and the
+	// portal status page
+	http.Handle("/healthz", api.Healthz(index, version))
 
 	port := ":8080"
 	if p := os.Getenv("PORT"); p != "" {

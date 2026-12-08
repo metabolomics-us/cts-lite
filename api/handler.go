@@ -177,7 +177,7 @@ func isKnownName(index *model.PubChemIndex, q string) bool {
 const (
 	maxQueries           = 100_000
 	maxClassyFireQueries = 1_000
-	maxRequestBytes = 64 << 20 // Enough for 100k long InChIs
+	maxRequestBytes      = 64 << 20 // Enough for 100k long InChIs
 )
 
 // Cheap check to see if a request is over the query limit by line count

@@ -39,16 +39,16 @@ const pcbFormulaCIDFetchCap = 50
 const pcbMaxBatchedValues = 100000
 const pcbMaxFormulaLookups = 100
 
-// pcbFormulaGroupSize is how many formulas share one candidate CID call, then stream the results 
+// pcbFormulaGroupSize is how many formulas share one candidate CID call, then stream the results
 const pcbFormulaGroupSize = 5
 
 var (
-	pcbMinGap        = 250 * time.Millisecond
-	pcbThrottledGap  = 1500 * time.Millisecond
-	pcbThrottlePause = 5 * time.Second
-	pcbIdleReset     = 30 * time.Second
-	pcbRetryDelays   = []time.Duration{2 * time.Second, 5 * time.Second}
-	pcbMaxInFlight = 3 // becomes 1 under stress
+	pcbMinGap           = 250 * time.Millisecond
+	pcbThrottledGap     = 1500 * time.Millisecond
+	pcbThrottlePause    = 5 * time.Second
+	pcbIdleReset        = 30 * time.Second
+	pcbRetryDelays      = []time.Duration{2 * time.Second, 5 * time.Second}
+	pcbMaxInFlight      = 3 // becomes 1 under stress
 	pcbOwnLevelGaps     = []time.Duration{250 * time.Millisecond, 750 * time.Millisecond, 1500 * time.Millisecond, 5 * time.Second}
 	pcbServiceLevelGaps = []time.Duration{250 * time.Millisecond, 500 * time.Millisecond, 750 * time.Millisecond, 1000 * time.Millisecond}
 )
@@ -80,6 +80,7 @@ type pcbBreaker struct {
 
 // pcbOutcome is the result of one gated, retried HTTP round trip
 type pcbOutcome int
+
 const (
 	pcbFound pcbOutcome = iota
 	pcbNotFound
@@ -339,7 +340,7 @@ func pcbEndpointLabel(path string) string {
 }
 
 // pcbExecute performs one gated, retried HTTP round trip and returns the raw
-// response body on a terminal 200. A 404/400 is terminal-not-found, not an error. 
+// response body on a terminal 200. A 404/400 is terminal-not-found, not an error.
 // Any other 4xx (e.g. 414 URI too large) is a terminal failure
 func pcbExecute(ctx context.Context, br *pcbBreaker, batchSize int, buildReq func() (*http.Request, error)) ([]byte, pcbOutcome) {
 	if br.tripped {
@@ -522,11 +523,12 @@ func pcbExecute(ctx context.Context, br *pcbBreaker, batchSize int, buildReq fun
 
 type pcbCacheEntry struct {
 	compounds []*model.Compound
-	cids    []string // for formula entries
-	expires time.Time
+	cids      []string // for formula entries
+	expires   time.Time
 }
 
 var pcbCache sync.Map
+
 func pcbCacheKey(kind, value string) string { return kind + "|" + value }
 
 // pcbCacheLoad returns the unexpired entry for a value, dropping an expired one
@@ -572,6 +574,7 @@ func pcbFormulaCacheStore(formula string, cids []string) {
 
 // pcbCacheSweep deletes every entry expired
 const pcbCacheSweepInterval = time.Hour
+
 func pcbCacheSweep(now time.Time) int {
 	removed := 0
 	pcbCache.Range(func(key, v any) bool {
@@ -970,6 +973,7 @@ func pcbBuildFormulaResults(byFormulaCIDs map[string][]string, cidResolved map[s
 
 // Health probe
 var pcbServiceUp atomic.Bool
+
 func init() { pcbServiceUp.Store(true) }
 
 const pcbHealthProbeInterval = 180 * time.Second
@@ -1411,7 +1415,7 @@ func resolvePubChemFallbackStream(ctx context.Context, results []*model.SingleRe
 	}, settleReady)
 
 	// fastformula answers with CIDs rather than compounds, so formulas need a
-	// second pass over the CID endpoint once their candidates are known 
+	// second pass over the CID endpoint once their candidates are known
 	for _, group := range pcbChunk(byKind["formula"], pcbFormulaGroupSize) {
 		if ctx.Err() == nil {
 			byFormulaCIDs, groupCIDs, formulaMissing := fetchFormulaCIDs(ctx, br, group)
@@ -1487,20 +1491,19 @@ func resolvePubChemFallbackStream(ctx context.Context, results []*model.SingleRe
 	}
 
 	telemetry.LogPubChemFallbackSummary(ctx, telemetry.PubChemFallbackSummary{
-		Misses:          len(misses),
-		Attempted:       counts.attempted,
-		Found:           counts.found,
-		NotFound:        counts.notFound,
-		Unparseable:     counts.unparseable,
-		Failed:          counts.failed,
-		Skipped:         counts.skipped,
-		Calls:           br.calls,
-		Retries:         br.retries,
-		BreakerTripped:  br.tripped,
-		Cancelled:       cancelled,
-		Duration:        time.Since(start),
+		Misses:         len(misses),
+		Attempted:      counts.attempted,
+		Found:          counts.found,
+		NotFound:       counts.notFound,
+		Unparseable:    counts.unparseable,
+		Failed:         counts.failed,
+		Skipped:        counts.skipped,
+		Calls:          br.calls,
+		Retries:        br.retries,
+		BreakerTripped: br.tripped,
+		Cancelled:      cancelled,
+		Duration:       time.Since(start),
 	})
 
 	return counts
 }
-

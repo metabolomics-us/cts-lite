@@ -649,7 +649,7 @@ func TestResolvePubChemFallbackOnInChIKeyMiss(t *testing.T) {
 	}
 }
 
-// RDKit converts InChI to an InChIKey which is what 
+// RDKit converts InChI to an InChIKey which is what
 // actually gets queried, hence the InChIKey match level
 func TestResolvePubChemFallbackOnInChIMiss(t *testing.T) {
 	resetPcbPacing(t)
@@ -1064,7 +1064,7 @@ func TestResolvePubChemFallbackDirectCIDsDoNotWaitOnFormulaLookups(t *testing.T)
 	}
 }
 
-// Each miss is reported exactly once, and a CID's result 
+// Each miss is reported exactly once, and a CID's result
 // goes out before the formula lookup is even sent
 func TestResolvePubChemFallbackStreamSettlesEachMissOnce(t *testing.T) {
 	resetPcbPacing(t)
@@ -1321,7 +1321,9 @@ func TestPcbExecuteReleasesSpotOnEveryExit(t *testing.T) {
 		buildReq  func() (*http.Request, error)
 	}{
 		{"found", func(context.CancelFunc) func(*http.Request) (*http.Response, error) {
-			return func(*http.Request) (*http.Response, error) { return pcbResp(http.StatusOK, pcbPropertyJSON(`{"CID":180,"MolecularFormula":"C3H6O"}`)), nil }
+			return func(*http.Request) (*http.Response, error) {
+				return pcbResp(http.StatusOK, pcbPropertyJSON(`{"CID":180,"MolecularFormula":"C3H6O"}`)), nil
+			}
 		}, cidReq},
 		{"build error", nil, func() (*http.Request, error) { return nil, errors.New("bad request") }},
 		{"panic while building", nil, func() (*http.Request, error) { panic("boom") }},

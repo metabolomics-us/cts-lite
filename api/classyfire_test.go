@@ -337,8 +337,8 @@ func TestClassyFireQueueDepthDropsWhenClientDisconnects(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	mockClassyFire(t, func(inchikey string) (cfbFetch, error) {
-		close(entered)  // we're now mid-classification, in the queue
-		<-release       // stay in the queue until the test lets go
+		close(entered) // we're now mid-classification, in the queue
+		<-release      // stay in the queue until the test lets go
 		return cfbFetch{info: fakeClassyFireInfo(), cacheHit: true}, nil
 	})
 
@@ -355,8 +355,8 @@ func TestClassyFireQueueDepthDropsWhenClientDisconnects(t *testing.T) {
 		t.Fatalf("expected depth 1 while request is in flight, got %d", d)
 	}
 
-	cancel()        // client closes the tab
-	close(release)  // unblock the in-flight fetch so the goroutine can unwind
+	cancel()       // client closes the tab
+	close(release) // unblock the in-flight fetch so the goroutine can unwind
 	<-done
 
 	if d := cfbQueueDepth(); d != 0 {

@@ -62,6 +62,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0  # full history + tags so git describe can stamp the version
 
     # - name: Free Disk Space
     #   run: |
@@ -109,7 +111,11 @@ jobs:
         ECR_REGISTRY: ${{ secrets.AWS_ECR_REGISTRY }}
         IMAGE_TAG: ${{ github.sha }}
       run: |
+        # Stamp the release tag into the binary so /healthz and the MCP
+        # service_info tool report it; falls back to the commit sha
+        VERSION=$(git describe --tags --always)
         docker buildx build . \
+          --build-arg VERSION=$VERSION \
           --tag $ECR_REGISTRY/cts-lite:latest \
           --tag $ECR_REGISTRY/cts-lite:$IMAGE_TAG \
           --cache-from type=registry,ref=$ECR_REGISTRY/cts-lite:latest \

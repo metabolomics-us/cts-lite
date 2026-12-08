@@ -46,16 +46,19 @@ var (
 	cfbDownGiveUp   = 3
 	cfbRouteDownFor = 60 * time.Second
 )
+
 const cfbUnavailableNote = "ClassyFire is currently unavailable"
 const cfbNotFoundNote = "Not found in ClassyFire"
 const cfbStandardBlock = "UHFFFAOYSA" // retry key with standard block if 404
 
 // Some InChIKeys just 500, so check against known caffeine to see if ClassyFire is working, then finalize
 const cfbInternalErrorNote = "ClassyFire internal error (HTTP 500)"
+
 var cfbServiceCheckFor = 60 * time.Second
 
 // cfbCheck = answer of a known-good key check
 type cfbCheck int
+
 const (
 	cfbCheckUnknown cfbCheck = iota // only 429s, nothing classified
 	cfbCheckUp                      // the known-good key classified
@@ -117,6 +120,7 @@ type cfbBreaker struct {
 
 // Enum for the cfb outcomes
 type cfbOutcome int
+
 const (
 	cfbOutClassified cfbOutcome = iota // successful classification
 	cfbOutNotFound                     // no classification (404 or empty)
@@ -178,8 +182,9 @@ func cfbCacheLookup(inchikey string) (*model.ClassyFireInfo, bool) {
 // cfbActiveRequests = how many concurrent requests are using ClassyFire
 // cfbQueueDepth() = atomic read of cfbActiveRequests, avoids race condition
 var cfbActiveRequests int64
-func cfbEnterQueue() { atomic.AddInt64(&cfbActiveRequests, 1) }
-func cfbLeaveQueue() { atomic.AddInt64(&cfbActiveRequests, -1) }
+
+func cfbEnterQueue()       { atomic.AddInt64(&cfbActiveRequests, 1) }
+func cfbLeaveQueue()       { atomic.AddInt64(&cfbActiveRequests, -1) }
 func cfbQueueDepth() int64 { return atomic.LoadInt64(&cfbActiveRequests) }
 
 // cfbServiceUp = last known reachability of the ClassyFire service, updated by a
@@ -190,8 +195,8 @@ func init() { cfbServiceUp.Store(true) }
 
 const (
 	cfbHealthProbeInterval = 180 * time.Second
-	cfbHealthProbeKey = "RYYVLZVUVIJVGH-UHFFFAOYSA-N" // caffeine
-	cfbHealthProbeTimeout = 15 * time.Second
+	cfbHealthProbeKey      = "RYYVLZVUVIJVGH-UHFFFAOYSA-N" // caffeine
+	cfbHealthProbeTimeout  = 15 * time.Second
 )
 
 // cfbHealthProbe performs a reachability check, it's a var so tests can mock it
@@ -253,6 +258,7 @@ func ClassyFireStatus(w http.ResponseWriter, _ *http.Request) {
 
 // cfbRetryMode describes the outcome of a single lookup attempt and how the caller should retry
 type cfbRetryMode int
+
 const (
 	cfbTerminal         cfbRetryMode = iota // 200, 404, or empty -> no retry
 	cfbRetryLimited                         // network error or non-500 5xx -> bounded retries, counts toward 'down'
@@ -260,7 +266,7 @@ const (
 	cfbRetry500                             // HTTP 500 -> from cfb ask Wishart directly, from both fail the key and probe the next keys
 )
 
-// cfbFetch = result of an InChIKey lookup 
+// cfbFetch = result of an InChIKey lookup
 type cfbFetch struct {
 	info     *model.ClassyFireInfo // terminal result (classification or error)
 	cacheHit bool                  // response had X-Cache: HIT
