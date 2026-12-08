@@ -12,6 +12,9 @@ A lightweight Chemical Translation Service using the PubChem database. Allows fo
 ### API Usage
 - Please refer to the [documentation](https://cts-lite.metabolomics.us/docs#rest-api) for information regarding the API
 
+### MCP Server
+- CTS-Lite also serves the [Model Context Protocol](https://modelcontextprotocol.io) at `https://cts-lite.metabolomics.us/mcp` (Streamable HTTP, public, no key) - see the [MCP documentation](https://cts-lite.metabolomics.us/docs#mcp-server)
+
 ### Credits
 - [**PubChem**](https://pubchem.ncbi.nlm.nih.gov/) - database used for compound data
 - [**RDKit**](https://rdkit.org/) - library used for SMILES to InChIKey conversion

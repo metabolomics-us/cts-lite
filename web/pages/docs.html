@@ -84,6 +84,14 @@
                             <li><a href="#example-code">Example Code</a></li>
                         </ul>
                     </li>
+                    <li>
+                        <a href="#mcp-server">MCP Server</a>
+                        <ul>
+                            <li><a href="#mcp-endpoint">Endpoint</a></li>
+                            <li><a href="#mcp-tools">Tools</a></li>
+                            <li><a href="#mcp-client-setup">Client Setup</a></li>
+                        </ul>
+                    </li>
                 </ol>
             </nav>
 
@@ -469,6 +477,101 @@ fake_compound,name,,false,,No compound found,,,,,,,,,,,,
                 </p>
                 <div class="code-block example-script">
                     <pre><code id="example-script-code">Loading...</code></pre>
+                </div>
+            </section>
+
+            <section class="doc-section">
+                <h3 class="doc-heading" id="mcp-server">MCP Server<button class="heading-anchor" onclick="copyHeadingLink(event,'mcp-server')"><img src="/assets/hyperlink-icon.svg" alt=""></button></h3>
+                <p>
+                CTS-Lite also speaks the <a href="https://modelcontextprotocol.io" target="_blank">Model Context Protocol</a> (MCP), so MCP clients such as Claude and other LLM agents can translate chemical identifiers directly. The MCP tools are thin wrappers over the same engine as the <a href="#rest-api">REST API</a>: a tool result is always identical to the equivalent <code class="inline-code">/match</code> call, <a href="#match-levels">match levels</a> included.
+                </p>
+
+                <h4 class="doc-subheading" id="mcp-endpoint">Endpoint</h4>
+                <div class="code-block">
+                    <code>https://cts-lite.metabolomics.us/mcp</code>
+                </div>
+                <p>
+                The endpoint uses the MCP <strong>Streamable HTTP</strong> transport and is public: no API key, no sign-up, same posture as the <a href="#rest-api">REST API</a>. Requests are rate limited per client IP (a burst of 20 calls, refilling at 2 per second), so a well-behaved client never needs to worry about it. A <code class="inline-code">health</code> tool and the <a href="https://cts-lite.metabolomics.us/health">/health</a> endpoint report service status.
+                </p>
+
+                <h4 class="doc-subheading" id="mcp-tools">Tools</h4>
+                <p>The server exposes exactly four tools:</p>
+                <ul>
+                    <li><strong><code class="inline-code">convert</code></strong> — translate one identifier (name, InChI, InChIKey, SMILES, formula, PubChem CID, HMDB ID or CAS ID) to the other identifiers and properties of the compound. The core tool.</li>
+                    <li><strong><code class="inline-code">convert_batch</code></strong> — translate up to 1,000 identifiers in one call, with one result per identifier in order. Same semantics as <code class="inline-code">convert</code>.</li>
+                    <li><strong><code class="inline-code">service_info</code></strong> — what this server is: dataset provenance, supported identifier types, version, documentation links.</li>
+                    <li><strong><code class="inline-code">health</code></strong> — server, dataset and ClassyFire backend status.</li>
+                </ul>
+                <p>
+                Both convert tools accept the same optional parameters, which map one-to-one onto the <a href="#request-parameters">REST request parameters</a>: <code class="inline-code">query_type</code> (force a type instead of auto-detection; <code class="inline-code">auto</code> by default), <code class="inline-code">top_hit_only</code> (default <code class="inline-code">true</code>), <code class="inline-code">first_block_matches</code> (default <code class="inline-code">true</code>) and <code class="inline-code">classyfire</code> (default <code class="inline-code">false</code>). The convert tools additionally accept <code class="inline-code">to</code>, a list of target types (<code class="inline-code">pubchem_cid</code>, <code class="inline-code">name</code>, <code class="inline-code">inchi</code>, <code class="inline-code">inchikey</code>, <code class="inline-code">smiles</code>, <code class="inline-code">formula</code>, <code class="inline-code">cas</code>, <code class="inline-code">hmdb</code>) that trims each match to just those fields.
+                </p>
+                <p>
+                Every result carries the <a href="#match-levels">match quality</a> the REST API returns: <code class="inline-code">match_level</code> distinguishes exact local matches, name variants, first-block matches and live PubChem fallback hits (prefixed <code class="inline-code">PubChem Live</code>), and <code class="inline-code">found_match</code>/<code class="inline-code">error_message</code> report misses.
+                </p>
+
+                <p style="font-weight: bold; font-size: 1rem; display: block; margin-bottom: -10px">Example: convert</p>
+                <p style="margin-bottom: -10px">Call:</p>
+                <div class="code-block">
+                    <pre><code>{
+  "tool": "convert",
+  "arguments": {
+    "identifier": "caffeine",
+    "to": ["inchikey", "formula"]
+  }
+}</code></pre>
+                </div>
+                <p style="margin-bottom: -10px">Result (JSON text content):</p>
+                <div class="code-block">
+                    <pre><code>[{
+  "query": "caffeine",
+  "query_type": "name",
+  "found_match": true,
+  "match_level": "Exact Name",
+  "error_message": "",
+  "matches": [{ "inchikey": "RYYVLZVUVIJVGH-UHFFFAOYSA-N", "molecular_formula": "C8H10N4O2" }]
+}]</code></pre>
+                </div>
+
+                <p style="font-weight: bold; font-size: 1rem; display: block; margin-bottom: -10px">Example: convert_batch</p>
+                <p style="margin-bottom: -10px">Call:</p>
+                <div class="code-block">
+                    <pre><code>{
+  "tool": "convert_batch",
+  "arguments": {
+    "identifiers": ["caffeine", "RYYVLZVUVIJVGH-UHFFFAOYSA-N", "58-08-2"]
+  }
+}</code></pre>
+                </div>
+                <p style="margin-bottom: -10px">Result: one entry per identifier, in order, with the full compound record per match.</p>
+
+                <h4 class="doc-subheading" id="mcp-client-setup">Client Setup</h4>
+                <p style="font-weight: bold; font-size: 1rem; display: block; margin-bottom: -10px">Claude (claude.ai / Claude desktop)</p>
+                <p style="margin-bottom: -10px">Add a remote MCP connector with the URL above (Settings → Connectors → Add custom connector). No credentials needed.</p>
+                <p style="font-weight: bold; font-size: 1rem; display: block; margin-bottom: -10px">Claude Code</p>
+                <div class="code-block">
+                    <code>claude mcp add --transport http cts-lite https://cts-lite.metabolomics.us/mcp</code>
+                </div>
+                <p style="font-weight: bold; font-size: 1rem; display: block; margin-bottom: -10px">LibreChat-style remote MCP config</p>
+                <div class="code-block">
+                    <pre><code>{
+  "mcpServers": {
+    "cts-lite": {
+      "type": "streamableHttp",
+      "url": "https://cts-lite.metabolomics.us/mcp"
+    }
+  }
+}</code></pre>
+                </div>
+                <p style="font-weight: bold; font-size: 1rem; display: block; margin-bottom: -10px">Any MCP client (Python SDK)</p>
+                <div class="code-block">
+                    <pre><code>from mcp.client.streamable_http import streamablehttp_client
+from mcp import ClientSession
+
+async with streamablehttp_client("https://cts-lite.metabolomics.us/mcp") as (read, write, _):
+    async with ClientSession(read, write) as session:
+        await session.initialize()
+        result = await session.call_tool("convert", {"identifier": "caffeine"})
+        print(result.content[0].text)</code></pre>
                 </div>
             </section>
 
