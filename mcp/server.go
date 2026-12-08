@@ -37,7 +37,7 @@ const MaxBatchIdentifiers = 1_000
 
 // Options configures the MCP endpoint
 type Options struct {
-	// Version is reported by service_info and the MCP initialize handshake
+	// Version is reported by cts_service_info and the MCP initialize handshake
 	Version string
 	// RateLimit controls the per-client-IP token bucket
 	RateLimit RateLimitOptions
@@ -442,13 +442,17 @@ func convertBatchTool() mcpgo.Tool {
 }
 
 func serviceInfoTool() mcpgo.Tool {
-	return mcpgo.NewTool("service_info",
+	// Tool names are prefixed cts_ because the MCP portal (wcmc-mcp
+	// manifest.yaml) enforces one global tool namespace across servers and
+	// "service_info"/"health" are too generic to own (denoise holds
+	// service_info; flasheic prefixes its status tool the same way).
+	return mcpgo.NewTool("cts_service_info",
 		mcpgo.WithDescription("Describe this MCP server: dataset provenance, supported identifier types, version and documentation"),
 	)
 }
 
 func healthTool() mcpgo.Tool {
-	return mcpgo.NewTool("health",
+	return mcpgo.NewTool("cts_health",
 		mcpgo.WithDescription("Report server, dataset and ClassyFire backend health"),
 	)
 }
@@ -549,7 +553,7 @@ func (t *tools) serviceInfo(_ context.Context, _ mcpgo.CallToolRequest) (*mcpgo.
 		},
 		"identifier_types": identifierTypes,
 		"match_levels":     []string{"Exact ...", "Name Variant", "First Block", "PubChem Live: ..."},
-		"tools":            []string{"convert", "convert_batch", "service_info", "health"},
+		"tools":            []string{"convert", "convert_batch", "cts_service_info", "cts_health"},
 		"endpoint":         "https://cts-lite.metabolomics.us/mcp",
 		"docs_url":         "https://cts-lite.metabolomics.us/docs#mcp-server",
 		"rest_api":         "https://cts-lite.metabolomics.us/docs#rest-api",
