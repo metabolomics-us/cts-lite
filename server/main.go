@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"ctslite/api"
+	"ctslite/mcp"
 	"ctslite/model"
 	"ctslite/telemetry"
 	"fmt"
@@ -35,6 +36,10 @@ func corsMiddleware(next http.HandlerFunc) http.HandlerFunc {
 func serveDoc(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, "./web/pages/docs.html")
 }
+
+// serverVersion is reported by the MCP service_info tool and the MCP
+// initialize handshake. Keep in sync with the release stamp in web/index.html
+const serverVersion = "2026.12.07"
 
 func main() {
 	// Initialize OpenTelemetry (traces, metrics, logs)
@@ -96,6 +101,10 @@ func main() {
 		api.Match(index, w, r)
 	})
 	http.Handle("/match", otelhttp.NewHandler(matchHandler, "match"))
+
+	// MCP endpoint (Streamable HTTP). Public like the REST API; the handler
+	// brings its own CORS, per-IP rate limiting and request logging
+	http.Handle("/mcp", mcp.NewHandler(index, mcp.Options{Version: serverVersion}))
 
 	port := ":8080"
 	if p := os.Getenv("PORT"); p != "" {
