@@ -1075,11 +1075,14 @@ function escapeAttr(text) {
   return escapeHtml(text).replace(/"/g, "&quot;");
 }
 
+// Anonymous request to PubChem so no cookies are stored
+const STRUCTURE_IMG_PENDING = '<span class="inline-spinner" aria-hidden="true"></span><img alt="" crossorigin="anonymous" hidden>';
+
 // A thumbnail's inside: the image when the browser has it, n/a when PubChem had none, else a spinner until it loads
 function structureThumbContent(url) {
   return failedStructures.has(url) ? STRUCTURE_THUMB_FAILED
-    : loadedStructures.has(url) ? `<img src="${url}" alt="">`
-    : '<span class="inline-spinner" aria-hidden="true"></span><img alt="" hidden>';
+    : loadedStructures.has(url) ? `<img src="${url}" alt="" crossorigin="anonymous">`
+    : STRUCTURE_IMG_PENDING;
 }
 
 // The small thumbnail before a match card's title. Its image is only fetched once it has been in view
@@ -1145,7 +1148,7 @@ function onStructureThumbClick(thumb) {
   if (failedStructures.has(url)) {
     failedStructures.delete(url);
     thumb.title = "View structure";
-    thumb.innerHTML = '<span class="inline-spinner" aria-hidden="true"></span><img alt="" hidden>';
+    thumb.innerHTML = STRUCTURE_IMG_PENDING;
     loadStructure(thumb, pageStructures);
     return;
   }
@@ -1226,6 +1229,7 @@ function showStructureMatch(queryIndex, matchIndex) {
   const url = structureImageUrl(cid, true);
   const frame = document.getElementById("structure-modal-image");
   const img = document.createElement("img");
+  img.crossOrigin = "anonymous";
   img.alt = `2D structure of ${name}`;
   if (loadedStructures.has(url)) {
     img.src = url;
