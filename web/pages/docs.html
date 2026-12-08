@@ -495,12 +495,12 @@ fake_compound,name,,false,,No compound found,,,,,,,,,,,,
                 </p>
 
                 <h4 class="doc-subheading" id="mcp-tools">Tools</h4>
-                <p>The server exposes exactly four tools:</p>
+                <p>The server exposes exactly four tools. The status tools carry a <code class="inline-code">cts_</code> prefix because the MCP portal serves one global tool namespace across all its servers:</p>
                 <ul>
                     <li><strong><code class="inline-code">convert</code></strong> — translate one identifier (name, InChI, InChIKey, SMILES, formula, PubChem CID, HMDB ID or CAS ID) to the other identifiers and properties of the compound. The core tool.</li>
                     <li><strong><code class="inline-code">convert_batch</code></strong> — translate up to 1,000 identifiers in one call, with one result per identifier in order. Same semantics as <code class="inline-code">convert</code>.</li>
-                    <li><strong><code class="inline-code">service_info</code></strong> — what this server is: dataset provenance, supported identifier types, version, documentation links.</li>
-                    <li><strong><code class="inline-code">health</code></strong> — server, dataset and ClassyFire backend status.</li>
+                    <li><strong><code class="inline-code">cts_service_info</code></strong> — what this server is: dataset provenance, supported identifier types, version, documentation links.</li>
+                    <li><strong><code class="inline-code">cts_health</code></strong> — server, dataset and ClassyFire backend status.</li>
                 </ul>
                 <p>
                 Both convert tools accept the same optional parameters, which map one-to-one onto the <a href="#request-parameters">REST request parameters</a>: <code class="inline-code">query_type</code> (force a type instead of auto-detection; <code class="inline-code">auto</code> by default), <code class="inline-code">top_hit_only</code> (default <code class="inline-code">true</code>), <code class="inline-code">first_block_matches</code> (default <code class="inline-code">true</code>) and <code class="inline-code">classyfire</code> (default <code class="inline-code">false</code>). The convert tools additionally accept <code class="inline-code">to</code>, a list of target types (<code class="inline-code">pubchem_cid</code>, <code class="inline-code">name</code>, <code class="inline-code">inchi</code>, <code class="inline-code">inchikey</code>, <code class="inline-code">smiles</code>, <code class="inline-code">formula</code>, <code class="inline-code">cas</code>, <code class="inline-code">hmdb</code>) that trims each match to just those fields.

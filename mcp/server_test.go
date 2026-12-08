@@ -119,7 +119,7 @@ func TestToolsListReturnsExactlyThePlannedTools(t *testing.T) {
 		names = append(names, tool.(map[string]any)["name"].(string))
 	}
 	slices.Sort(names)
-	want := []string{"convert", "convert_batch", "health", "service_info"}
+	want := []string{"convert", "convert_batch", "cts_health", "cts_service_info"}
 	if !slices.Equal(names, want) {
 		t.Errorf("tools = %v, want exactly %v", names, want)
 	}
@@ -294,17 +294,17 @@ func TestConvertBatchEnforcesTheIdentifierLimit(t *testing.T) {
 func TestServiceInfoDescribesTheServer(t *testing.T) {
 	h := newTestHandler(t)
 	mustRPC(t, h, initializePayload)
-	text, isError := callTool(t, h, "service_info", map[string]any{})
+	text, isError := callTool(t, h, "cts_service_info", map[string]any{})
 	if isError {
-		t.Fatalf("service_info returned an error: %s", text)
+		t.Fatalf("cts_service_info returned an error: %s", text)
 	}
 	var info map[string]any
 	if err := json.Unmarshal([]byte(text), &info); err != nil {
-		t.Fatalf("service_info output is not JSON: %v", err)
+		t.Fatalf("cts_service_info output is not JSON: %v", err)
 	}
 	for _, field := range []string{"name", "version", "description", "dataset", "identifier_types", "endpoint", "docs_url"} {
 		if _, ok := info[field]; !ok {
-			t.Errorf("service_info missing field %q", field)
+			t.Errorf("cts_service_info missing field %q", field)
 		}
 	}
 	if info["version"] != "test" {
@@ -319,7 +319,7 @@ func TestServiceInfoDescribesTheServer(t *testing.T) {
 func TestHealthReportsServerDatasetAndClassyFire(t *testing.T) {
 	h := newTestHandler(t)
 	mustRPC(t, h, initializePayload)
-	text, isError := callTool(t, h, "health", map[string]any{})
+	text, isError := callTool(t, h, "cts_health", map[string]any{})
 	if isError {
 		t.Fatalf("health returned an error: %s", text)
 	}
@@ -388,7 +388,7 @@ func TestDocsPageDescribesTheMcpServer(t *testing.T) {
 	}
 	docs := string(raw)
 	for _, want := range []string{
-		"/mcp", "Streamable HTTP", "convert_batch", "service_info",
+		"/mcp", "Streamable HTTP", "convert_batch", "cts_service_info",
 		`id="mcp-server"`, `href="#mcp-server"`,
 	} {
 		if !strings.Contains(docs, want) {
@@ -434,7 +434,7 @@ func TestRealMcpClientConnectsAndCallsTools(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	if want := []string{"convert", "convert_batch", "health", "service_info"}; !slices.Equal(names, want) {
+	if want := []string{"convert", "convert_batch", "cts_health", "cts_service_info"}; !slices.Equal(names, want) {
 		t.Errorf("client sees tools %v, want %v", names, want)
 	}
 
