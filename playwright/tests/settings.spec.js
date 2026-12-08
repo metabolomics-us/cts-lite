@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 
 test.beforeEach(async ({ page }) => {
   // Pin ClassyFire status to up so its toggle is enabled. Otherwise a live "down"
