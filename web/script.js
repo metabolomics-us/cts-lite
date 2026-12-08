@@ -440,6 +440,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const query = input.value.trim();
     document.getElementById("output-container").classList.add("visible");
+    document.getElementById("api-hint").hidden = true;
     downloadButtons.style.display = "none";
     setDownloadsLoading(false);
     hideCfProgress();

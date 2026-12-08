@@ -1477,6 +1477,18 @@ html:has(.cf-modal:not([hidden])) {
   position: relative;
 }
 
+/* Small line below the input form linking the API example script, hidden after the first query */
+.api-hint {
+  margin: 1.5rem 0 0;
+  text-align: center;
+  color: #4f4f4f;
+  font-size: 0.8rem;
+}
+
+.api-hint a {
+  color: #1a3e68;
+}
+
 /* Add spacing below so 'Try an example' button doesn't overlap with placeholder text on narrow screens */
 .query-input-wrapper textarea {
   vertical-align: top;
