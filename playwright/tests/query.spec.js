@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -188,4 +188,16 @@ test('clear button empties the box and undo restores it', async ({ page }) => {
   await page.keyboard.press('ControlOrMeta+z');
   await expect(page.locator('#query-input')).toHaveValue('Caffeine\nWater');
   await expect(page.locator('#clear-input')).toBeVisible();
+});
+
+// The home page links the API example until the first search
+test('API example hint shows until the first submit', async ({ page }) => {
+  const hint = page.locator('#api-hint');
+  await expect(hint).toBeVisible();
+  await expect(hint.locator('a')).toHaveAttribute('href', '/docs#example-code');
+
+  await page.route('**/match*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+  await page.fill('#query-input', 'Caffeine');
+  await page.click('button[type="submit"]');
+  await expect(hint).toBeHidden();
 });

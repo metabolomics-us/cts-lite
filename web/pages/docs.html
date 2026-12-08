@@ -81,6 +81,7 @@
                             <li><a href="#request-formats">Request Formats</a></li>
                             <li><a href="#request-parameters">Request Parameters</a></li>
                             <li><a href="#response-formats">Response Formats</a></li>
+                            <li><a href="#example-code">Example Code</a></li>
                         </ul>
                     </li>
                 </ol>
@@ -461,6 +462,14 @@ fake_compound,name,,false,,No compound found,,,,,,,,,,,,
                 <p style="color: #4B535D; margin-left: 1rem">
                 * With ClassyFire enabled, seven more columns are appended: the <a href="#classyfire">six ClassyFire fields</a> and a potential error message
                 </p>
+
+                <h4 class="doc-subheading" id="example-code">Example Code</h4>
+                <p>
+                Here is a simple Python script (<a href="/examples/cts_lite_example.py" download>cts_lite_example.py</a>) that queries CTS-Lite from the command line and prints the results. Each <a href="#request-parameters">request parameter</a> is a command-line option.
+                </p>
+                <div class="code-block example-script">
+                    <pre><code id="example-script-code">Loading...</code></pre>
+                </div>
             </section>
 
             <div id="copied-toast" class="copied-toast" role="status"></div>
@@ -533,6 +542,14 @@ fake_compound,name,,false,,No compound found,,,,,,,,,,,,
                 }
             }, { passive: true });
             updateActiveToc();
+
+            // Show the example script from its source file
+            fetch('/examples/cts_lite_example.py')
+                .then(function(r) { return r.ok ? r.text() : Promise.reject(); })
+                .then(function(text) { document.getElementById('example-script-code').textContent = text; })
+                .catch(function() {
+                    document.getElementById('example-script-code').textContent = 'Could not load the script, use the download link above';
+                });
 
             // Reveal the ClassyFire outage note only when the backend reports it down
             fetch('/classyfire/status')

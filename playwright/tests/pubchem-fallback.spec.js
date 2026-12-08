@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 
 // These tests never reach the real PubChem API: /match is intercepted with
 // page.route and answered with a canned JSON array carrying the match_level

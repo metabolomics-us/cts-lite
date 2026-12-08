@@ -120,6 +120,8 @@
                     </div>
                 </div>
             </form>
+            <!-- Links to the python example, hidden once a query is made -->
+            <p class="api-hint" id="api-hint">Using the API? <a href="/docs#example-code" target="_blank">See an example</a></p>
             <div id="output-container">
                 <!-- PubChem Live fallback progress spinner -->
                 <div id="pcb-progress" hidden>
@@ -164,6 +166,7 @@
                                 <label class="field-option"><input type="checkbox" data-field="inchikey" checked>InChIKey</label>
                                 <label class="field-option"><input type="checkbox" data-field="inchi" checked>InChI</label>
                                 <label class="field-option"><input type="checkbox" data-field="smiles" checked>SMILES</label>
+                                <label class="field-option"><input type="checkbox" data-field="structure" checked>Structure</label>
                                 <label class="field-option"><input type="checkbox" data-field="cas_ids" checked>CAS IDs</label>
                                 <label class="field-option"><input type="checkbox" data-field="hmdb_ids" checked>HMDB IDs</label>
                                 <label class="field-option"><input type="checkbox" data-field="compound_name" checked>Compound Name</label>
@@ -202,12 +205,13 @@
         </main>
     </div>
 
-    <!-- Version stamp links to GitHub release notes -->
-    <footer>
-        <a class="version-stamp" href="https://github.com/metabolomics-us/cts-lite/releases/tag/v2026.11.25" target="_blank" title="Release notes">
+    <!-- Version stamp links to GitHub release notes and license -->
+    <footer class="site-footer">
+        <a class="version-stamp" href="https://github.com/metabolomics-us/cts-lite/releases/tag/v2026.12.07" target="_blank" title="Release notes">
             <img src="assets/github-icon.svg" alt="" width="16" height="16">
-            v6.0.0
+            v6.1.0
         </a>
+        <a class="license-link" href="https://github.com/metabolomics-us/cts-lite/blob/main/LICENSE" target="_blank">GPL-3.0 License</a>
     </footer>
 
     <!-- Popup shown when the ClassyFire toggle is clicked while the service is down -->
@@ -217,6 +221,44 @@
             <h3 id="cf-modal-title">ClassyFire is currently down</h3>
             <p>The ClassyFire service is unreachable right now. Chemical classification is temporarily unavailable.</p>
             <a href="/docs#classyfire" target="_blank" class="cf-modal-link">See docs for more</a>
+        </div>
+    </div>
+    <!-- Structure image modal, popup when thumbnail is clicked -->
+    <div id="structure-modal" class="cf-modal" hidden>
+        <div id="structure-modal-frame" class="structure-modal-frame" role="dialog" aria-modal="true" aria-labelledby="structure-modal-title">
+            <div class="cf-modal-box structure-modal-box">
+                <button type="button" class="cf-modal-close" id="structure-modal-close" aria-label="Close">&times;</button>
+                <div id="structure-focus">
+                    <h3><a id="structure-modal-title" class="match-title-link" target="_blank"></a></h3>
+                    <p id="structure-modal-cid" class="structure-modal-cid"></p>
+                    <div id="structure-modal-image" class="structure-modal-image"></div>
+                    <!-- Drawn beside the box but placed here for tab ordering -->
+                    <button type="button" class="structure-nav structure-nav-prev" id="structure-prev" aria-label="Previous match">
+                        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                    <button type="button" class="structure-nav structure-nav-next" id="structure-next" aria-label="Next match">
+                        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 18l6-6-6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                    <button type="button" id="structure-details" class="structure-details">View compound details</button>
+                    <div class="structure-modal-caption">
+                        <p id="structure-modal-match" class="structure-modal-match">
+                            <span id="structure-modal-match-text"></span><span id="structure-view-all-group"> &middot; <button type="button" id="structure-view-all" class="structure-view-all">View all</button></span>
+                        </p>
+                        <div class="structure-modal-query">
+                            <span id="structure-modal-query-label" class="structure-modal-query-label"></span>
+                            <span id="structure-modal-query-text" class="structure-modal-query-text"></span>
+                        </div>
+                    </div>
+                </div>
+                <div id="structure-gallery" class="structure-gallery" hidden>
+                    <h3 id="structure-gallery-title"></h3>
+                    <div class="structure-modal-query">
+                        <span id="structure-gallery-query-label" class="structure-modal-query-label"></span>
+                        <span id="structure-gallery-query-text" class="structure-modal-query-text"></span>
+                    </div>
+                    <div id="structure-gallery-grid" class="structure-gallery-grid"></div>
+                </div>
+            </div>
         </div>
     </div>
 <script src="script.js"></script>

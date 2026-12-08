@@ -70,11 +70,19 @@ body {
   min-height: 100vh;
 }
 
-/* Version number pill in bottom right */
-.version-stamp {
+/* Footer in bottom right holding the version pill and the license link below it */
+.site-footer {
   position: fixed;
   right: 14px;
   bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Version number pill */
+.version-stamp {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -93,12 +101,22 @@ body {
   border-color: #1a3e68;
 }
 
-/* Too narrow for the pill to clear the 650px cards, so it drops to the end of the page */
+.license-link {
+  color: #777777;
+  font-size: 0.75rem;
+  text-decoration: none;
+}
+
+.license-link:hover,
+.license-link:focus {
+  color: #1a3e68;
+  text-decoration: underline;
+}
+
+/* Too narrow for the footer to clear the 650px cards, so it drops to the end of the page */
 @media (max-width: 880px) {
-  .version-stamp {
+  .site-footer {
     position: static;
-    display: flex;
-    width: fit-content;
     margin: 14px auto;
   }
 }
@@ -670,6 +688,12 @@ button:disabled {
   display: none;
 }
 
+/* The page behind an open popup does not scroll. The scrollbar's space stays reserved so nothing shifts sideways */
+html:has(.cf-modal:not([hidden])) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
 .cf-modal-box {
   position: relative;
   background: #ffffff;
@@ -724,6 +748,14 @@ button:disabled {
 .query-text {
   overflow-wrap: anywhere;
   font-size: 1rem;
+}
+
+/* "N matches - View gallery" in small text under a query's type and status pills */
+.query-match-count {
+  margin: -0.25rem 0 1rem;
+  font-family: Arial, sans-serif;
+  font-size: 0.85rem;
+  color: #555;
 }
 
 .query-details {
@@ -881,6 +913,373 @@ button:disabled {
   font-size: 1rem;
   margin-bottom: 0.5rem;
   color: #495057;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* PubChem 2D structure thumbnail, loaded once in view. A click opens #structure-modal */
+.structure-thumb {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: #f5f5f5;
+  border: 1px solid #e9ecef;
+  border-radius: 6px;
+  cursor: zoom-in;
+}
+
+.structure-thumb:hover,
+.structure-thumb:focus {
+  background-color: #f5f5f5;
+  outline: none;
+}
+
+.structure-thumb:hover {
+  border-color: #7aabde;
+}
+
+.structure-thumb:focus-visible {
+  outline: 2px solid #7aabde;
+  outline-offset: 2px;
+}
+
+.structure-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Structure popup, on the .cf-modal backdrop. The image stays at most 300px, PubChem's largest render, so it is never upscaled */
+.structure-modal-box {
+  max-width: 360px;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  text-align: center;
+}
+
+/* Long names stop at 3 lines, the full name is in the tooltip */
+.structure-modal-box h3 {
+  color: #1a3e68;
+  margin: 0 1.5rem 0.25rem 1.5rem;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.structure-modal-cid {
+  margin: 0 0 1rem 0;
+  color: #465766;
+  font-size: 0.85rem;
+}
+
+.structure-modal-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  width: 100%;
+  max-width: 300px;
+  margin: 0 auto;
+  background-color: #f5f5f5;
+  border-radius: 6px;
+}
+
+/* Long queries stop at 2 lines, the full query is in the tooltip */
+.structure-modal-query {
+  margin: 0.25rem 0 0 0;
+  padding: 0.3rem 0.5rem;
+  font-family: 'Courier New', monospace;
+  font-size: 0.85rem;
+  color: #333;
+  background-color: #ebedf0;
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+}
+
+/* The clamp sits on the text, not the padded box, so a third line cannot show in the padding */
+.structure-modal-query-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* "Query N" small at the top of the query box */
+.structure-modal-query-label {
+  display: block;
+  font-family: Arial, sans-serif;
+  font-size: 0.7rem;
+  color: #3f4a55;
+  margin-bottom: 0.3rem;
+}
+
+.structure-modal-match {
+  margin: 0;
+  color: #465766;
+  font-size: 0.85rem;
+}
+
+/* Match, query label and query below the details button */
+.structure-modal-caption {
+  margin-top: 2rem;
+}
+
+/* Under the image, closes the popup and scrolls to the match's card */
+.structure-details {
+  margin: 0.25rem 0 0 0;
+  padding: 0.25rem 0.5rem;
+  background: none;
+  color: #1a3e68;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: underline;
+  border-radius: 4px;
+}
+
+.structure-details:hover,
+.structure-details:focus {
+  background: none;
+  outline: none;
+}
+
+.structure-details:focus-visible {
+  outline: 2px solid #7aabde;
+  outline-offset: 2px;
+}
+
+.structure-modal-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* The popup box with its previous and next buttons on either side */
+.structure-modal-frame {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+}
+
+.structure-modal-frame .structure-modal-box {
+  position: static;
+  max-width: none;
+}
+
+.structure-nav-prev {
+  right: calc(100% + 0.75rem);
+}
+
+.structure-nav-next {
+  left: calc(100% + 0.75rem);
+}
+
+.structure-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: 0;
+  padding: 0;
+  background-color: #ffffff;
+  color: #1a3e68;
+  border-radius: 50%;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+
+.structure-nav:hover,
+.structure-nav:focus {
+  background-color: #e9eef4;
+  outline: none;
+}
+
+.structure-nav:focus-visible {
+  outline: 2px solid #7aabde;
+  outline-offset: 2px;
+}
+
+/* At the first or last match the button stays focusable but does nothing */
+.structure-nav[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.structure-nav[aria-disabled="true"]:hover {
+  background-color: #ffffff;
+}
+
+.structure-nav[hidden],
+.structure-modal-frame.gallery .structure-nav {
+  display: none;
+}
+
+/* "View all" after the match number, opens the gallery */
+.structure-view-all {
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: #1a3e68;
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  border-radius: 2px;
+}
+
+.structure-view-all:hover,
+.structure-view-all:focus {
+  background: none;
+  outline: none;
+}
+
+.structure-view-all:focus-visible {
+  outline: 2px solid #7aabde;
+  outline-offset: 2px;
+}
+
+/* The gallery fills a wider box. Its title and query stay put while the grid scrolls */
+.structure-modal-frame.gallery {
+  max-width: 760px;
+}
+
+.structure-modal-frame.gallery .structure-modal-box {
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.structure-gallery:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The padding leaves room for the focus outline inside the scrolling area */
+.structure-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 4px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.structure-gallery-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.5rem;
+  background-color: #ffffff;
+  color: #1a3e68;
+  border: 1px solid #e9ecef;
+  border-radius: 6px;
+  font-weight: normal;
+  cursor: zoom-in;
+}
+
+.structure-gallery-item:hover,
+.structure-gallery-item:focus {
+  background-color: #ffffff;
+  outline: none;
+}
+
+.structure-gallery-item:hover {
+  border-color: #7aabde;
+}
+
+.structure-gallery-item:focus-visible {
+  outline: 2px solid #7aabde;
+  outline-offset: 2px;
+}
+
+/* The match the popup was showing when the gallery opened */
+.structure-gallery-item.current {
+  border-color: #1a3e68;
+  border-width: 3px;
+}
+
+/* PubChem's small render at its own 100px, the same image the card thumbnails load */
+.structure-gallery-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100px;
+  height: 100px;
+  overflow: hidden;
+  background-color: #f5f5f5;
+  border-radius: 4px;
+}
+
+.structure-gallery-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.structure-gallery-match {
+  color: #465766;
+  font-size: 0.75rem;
+}
+
+/* Long names stop at 2 lines, the full name is in the tooltip */
+.structure-gallery-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Too narrow for buttons beside the box, so they sit side by side below it */
+@media (max-width: 540px) {
+  .structure-nav {
+    top: calc(100% + 0.75rem);
+    transform: none;
+  }
+
+  .structure-nav-prev {
+    right: calc(50% + 0.375rem);
+  }
+
+  .structure-nav-next {
+    left: calc(50% + 0.375rem);
+  }
+
+  /* Leaves room on screen for the row of buttons */
+  .structure-modal-frame:not(.gallery):has(.structure-nav:not([hidden])) {
+    margin-bottom: 3.5rem;
+  }
+
+  .structure-modal-frame:not(.gallery):has(.structure-nav:not([hidden])) .structure-modal-box {
+    max-height: calc(100vh - 5.5rem);
+  }
+}
+
+.structure-error {
+  color: #4E565D;
+  font-size: 0.7rem;
+  font-weight: normal;
 }
 
 .match-title-link {
@@ -1076,6 +1475,18 @@ button:disabled {
 /* Holds the textarea so the example button can sit in the corner */
 .query-input-wrapper {
   position: relative;
+}
+
+/* Small line below the input form linking the API example script, hidden after the first query */
+.api-hint {
+  margin: 1.5rem 0 0;
+  text-align: center;
+  color: #4f4f4f;
+  font-size: 0.8rem;
+}
+
+.api-hint a {
+  color: #1a3e68;
 }
 
 /* Add spacing below so 'Try an example' button doesn't overlap with placeholder text on narrow screens */
@@ -1342,7 +1753,8 @@ button:disabled {
   overflow: hidden;
 }
 
-.result-item.collapsed .result-body {
+.result-item.collapsed .result-body,
+.result-item.collapsed .query-match-count {
   display: none;
 }
 

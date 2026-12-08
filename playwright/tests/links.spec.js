@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 
 // Collect every anchor href on a page, deduplicated
 async function collectHrefs(page, path) {
@@ -11,6 +11,9 @@ async function collectHrefs(page, path) {
 
 // Hosts that reject requests from CI runners with 403 even though the page exists
 const BOT_BLOCKED_HOSTS = new Set(['pmc.ncbi.nlm.nih.gov']);
+
+// Hosts that answer 429 to quick unauthenticated requests, which still means the site is up
+const RATE_LIMITED_HOSTS = new Set(['github.com']);
 
 // A release tag page 404s until the release is published, which is after the change adding it
 // merges, so only the releases page before the tag is checked
@@ -84,7 +87,9 @@ test.describe('external links', () => {
       for (const href of hrefs) {
         const response = await page.request.get(withoutReleaseTag(href), { timeout: 30_000 });
         const status = response.status();
-        if (status === 403 && BOT_BLOCKED_HOSTS.has(new URL(href).hostname)) continue;
+        const host = new URL(href).hostname;
+        if (status === 403 && BOT_BLOCKED_HOSTS.has(host)) continue;
+        if (status === 429 && RATE_LIMITED_HOSTS.has(host)) continue;
         expect(status, `${href} on ${path}`).toBeLessThan(400);
       }
     });

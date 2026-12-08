@@ -3,8 +3,12 @@ let currentPage = 1;
 let pageSize = 10;
 let activeController = null;
 let classyfireRequested = false; // did this request use ClassyFire? classyfireEnabled tracks current checkbox state
+let allHitsRequested = false; // was this request sent with Top Hit Only off? Snapshot like classyfireRequested
 let activeFilter = "all"; // match-status class from getMatchStatus, defaults to "all"
 let hiddenFields = new Set(); // JSON keys of compound fields hidden by user
+const loadedStructures = new Set(); // Image URLs already loaded, redrawn at once from the browser cache
+const failedStructures = new Set(); // Image URLs PubChem could not serve, not asked again
+const loadingStructures = new Set(); // Image URLs in flight, a re-render joins them without waiting out the dwell again
 
 // Result columns that are always present, regardless of hidden fields
 const RESULT_COLUMNS = ["query", "query_type", "converted_query", "found_match", "match_level", "error_message"];
@@ -24,6 +28,10 @@ const COMPOUND_FIELDS = [
   { key: "cas_ids", column: "cas_ids" },
   { key: "hmdb_ids", column: "hmdb_ids" },
 ];
+
+// Fields shown on the cards only, never downloaded. structure is the PubChem 2D image
+const DISPLAY_FIELDS = ["structure"];
+const FIELD_KEYS = [...COMPOUND_FIELDS.map(f => f.key), ...DISPLAY_FIELDS];
 
 // ClassyFire keys, written as classyfire_<key> CSV columns
 const CLASSYFIRE_KEYS = ["kingdom", "superclass", "class", "subclass", "direct_parent", "description", "error"];
@@ -236,6 +244,31 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.key === "Escape") hideCfDownModal();
   });
 
+  // Structure popup opened from a match card's thumbnail
+  const structureModal = document.getElementById("structure-modal");
+  document.getElementById("structure-modal-close").addEventListener("click", hideStructureModal);
+  structureModal.addEventListener("click", (e) => {
+    if (e.target === structureModal) hideStructureModal(); // click on the backdrop to close
+  });
+  document.getElementById("structure-prev").addEventListener("click", () => { stepStructureMatch(-1); });
+  document.getElementById("structure-next").addEventListener("click", () => { stepStructureMatch(1); });
+  document.getElementById("structure-view-all").addEventListener("click", showStructureGallery);
+  document.getElementById("structure-details").addEventListener("click", showStructureMatchCard);
+  document.getElementById("structure-gallery-grid").addEventListener("click", (e) => {
+    const item = e.target.closest(".structure-gallery-item");
+    if (!item) return;
+    showStructureMatch(structureModalQuery, Number(item.dataset.matchIndex));
+    document.getElementById("structure-view-all").focus();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (structureModal.hidden) return;
+    if (e.key === "Escape") hideStructureModal();
+    // Arrow keys step through matches in the single match view
+    else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && document.getElementById("structure-gallery").hidden) {
+      stepStructureMatch(e.key === "ArrowLeft" ? -1 : 1);
+    }
+  });
+
   // Pagination buttons (set up once, always reference current allData/currentPage)
   document.getElementById("prev-page").addEventListener("click", () => {
     goToPage(currentPage - 1);
@@ -325,7 +358,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   // Selects every field while any is hidden, otherwise deselects them all
   document.getElementById("fields-select-toggle").addEventListener("click", () => {
-    setHiddenFields(hiddenFields.size > 0 ? new Set() : new Set(COMPOUND_FIELDS.map(f => f.key)));
+    setHiddenFields(hiddenFields.size > 0 ? new Set() : new Set(FIELD_KEYS));
   });
 
   // Download menu
@@ -407,6 +440,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const query = input.value.trim();
     document.getElementById("output-container").classList.add("visible");
+    document.getElementById("api-hint").hidden = true;
     downloadButtons.style.display = "none";
     setDownloadsLoading(false);
     hideCfProgress();
@@ -458,6 +492,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const firstBlockMatches = document.getElementById("first-block-matches").checked;
     const classyfireEnabled = document.getElementById("classyfire-enabled").checked;
     classyfireRequested = classyfireEnabled; // snapshot for displayResults (survives later toggling from the settings panel)
+    allHitsRequested = !topHitOnly;
     let url = "/match?";
     if (!topHitOnly) {
       url += "&top_hit_only=false";
@@ -548,6 +583,7 @@ document.addEventListener("DOMContentLoaded", () => {
         await consumeMatchStream(response, {
           onMatches: (msg) => {
             allData = msg.results || [];
+            resetStructures();
             currentPage = 1;
             output.textContent = "";
             downloadButtons.style.display = "flex";
@@ -601,6 +637,7 @@ document.addEventListener("DOMContentLoaded", () => {
       } else {
         // Non-streaming path, a single JSON array
         allData = await response.json();
+        resetStructures();
         currentPage = 1;
         clearTimeout(slowTimer);
 
@@ -661,7 +698,7 @@ function buildCsv() {
 
 // The JSON download of the current results (does not download hidden fields)
 function buildJson() {
-  const data = hiddenFields.size === 0 ? allData : allData.map(r => !r.matches ? r : {
+  const data = !COMPOUND_FIELDS.some(f => hiddenFields.has(f.key)) ? allData : allData.map(r => !r.matches ? r : {
     ...r,
     matches: r.matches.map(m => Object.fromEntries(Object.entries(m).filter(([k]) => !hiddenFields.has(k)))),
   });
@@ -821,7 +858,7 @@ function displayResults(data, outputElement) {
   // The card title keeps the compound name and PubChem link whatever the field menu hides
   const shown = (key) => !hiddenFields.has(key);
   // Hide horizontal line if no fields are selected and classyfire is off
-  const hasDetails = hiddenFields.size < COMPOUND_FIELDS.length || classyfireRequested;
+  const hasDetails = COMPOUND_FIELDS.some(f => !hiddenFields.has(f.key)) || classyfireRequested;
   data.forEach(({ result, i: queryIndex }, index) => {
     // A pending row still carries the local miss message, which the PubChem answer will replace
     const errorHtml = result.error_message && !result.pending
@@ -833,8 +870,11 @@ function displayResults(data, outputElement) {
           ${i > 0 ? "<br>" : ""}
           <div class="match-item">
             <div class="match-header">
-              MATCH${result.matches.length > 1 ? ` ${i + 1}` : ""} &mdash;
-              <strong><a href="https://pubchem.ncbi.nlm.nih.gov/compound/${match.identifier}" target="_blank" class="match-title-link">${escapeHtml(match.compound_name || "Unnamed Compound").toUpperCase()}</a></strong>
+              ${shown("structure") ? structureThumbHtml(queryIndex, match, i) : ""}
+              <span>
+                MATCH${result.matches.length > 1 ? ` ${i + 1}` : ""} &mdash;
+                <strong><a href="https://pubchem.ncbi.nlm.nih.gov/compound/${match.identifier}" target="_blank" class="match-title-link">${escapeHtml(match.compound_name || "Unnamed Compound").toUpperCase()}</a></strong>
+              </span>
             </div>
             ${hasDetails ? "<hr>" : ""}
             <div class="match-details">
@@ -898,6 +938,7 @@ function displayResults(data, outputElement) {
           ${queryTypeBubble}
           <span class="match-status ${matchStatus.className}">${matchStatus.text}${result.pending ? '<span class="inline-spinner" aria-hidden="true"></span>' : ""}</span>
         </div>
+        ${result.matches?.length > 1 ? `<p class="query-match-count">${result.matches.length} matches${shown("structure") ? ` &middot; <button type="button" class="structure-view-all" data-query-index="${queryIndex}" aria-label="View gallery of ${result.matches.length} matches for query ${queryIndex + 1}">View gallery</button>` : ""}</p>` : ""}
       </div>
       <div class="result-body">
         ${errorHtml}
@@ -919,6 +960,11 @@ function displayResults(data, outputElement) {
       });
     });
 
+    resultDiv.querySelectorAll(".structure-thumb").forEach(thumb => {
+      thumb.addEventListener("click", () => { onStructureThumbClick(thumb); });
+    });
+    resultDiv.querySelector(".query-match-count .structure-view-all")?.addEventListener("click", () => { openStructureGallery(queryIndex); });
+
     const expandBtn = resultDiv.querySelector(".query-type-expandable-btn");
     if (expandBtn) {
       expandBtn.addEventListener("click", () => {
@@ -934,6 +980,7 @@ function displayResults(data, outputElement) {
       outputElement.insertAdjacentHTML("beforeend", '<hr class="result-separator">');
     }
   });
+  watchStructures(pageStructures, outputElement.querySelectorAll(".structure-thumb"));
 }
 
 // How many CAS or HMDB IDs a match card shows before "+N more"
@@ -946,6 +993,312 @@ function idListHtml(ids) {
   const extra = ids.length - ID_PREVIEW_COUNT;
   return `${items(ids.slice(0, ID_PREVIEW_COUNT))}<div class="id-more" hidden>${items(ids.slice(ID_PREVIEW_COUNT))}</div>`
     + `<button type="button" class="id-more-btn" aria-expanded="false" data-more="+${extra} more">+${extra} more</button>`;
+}
+
+// A thumbnail loads only after staying in view this long, so scrolling past matches doesn't fetch them wastefully
+const STRUCTURE_DWELL_MS = 150;
+
+// PubChem throttles an IP past 5 requests a second, so thumbnails start loading at most once per gap
+const STRUCTURE_GAP_MS = 250;
+// Keys past their dwell, waiting for a slot in insertion order, each with the watcher that drew it. A thumbnail leaving view drops out
+const structureQueue = new Map();
+let structureGapTimer = null;
+
+// Watches thumbnails in view of root (the page when null) and queues each one that stays STRUCTURE_DWELL_MS
+function structureWatcher(root) {
+  const watcher = {
+    // Dwell timers by key, not by element, so the stream's re-renders do not restart them
+    timers: new Map(),
+    // The thumbnail currently drawn for each key still waiting to load
+    thumbs: new Map(),
+  };
+  watcher.observer = new IntersectionObserver(entries => {
+    entries.forEach(({ target, isIntersecting }) => {
+      const key = target.dataset.key;
+      if (!isIntersecting) {
+        clearTimeout(watcher.timers.get(key));
+        watcher.timers.delete(key);
+        structureQueue.delete(key);
+      } else if (!watcher.timers.has(key) && !structureQueue.has(key)) {
+        watcher.timers.set(key, setTimeout(() => {
+          watcher.timers.delete(key);
+          queueStructure(key, watcher);
+        }, STRUCTURE_DWELL_MS));
+      }
+    });
+  }, { root, rootMargin: "100px" });
+  return watcher;
+}
+
+// Match card thumbnails, keyed "queryIndex:cid"
+const pageStructures = structureWatcher(null);
+// Gallery thumbnails, keyed "g:queryIndex:cid" so they never share a queue entry with the page. Made on first open, it watches the gallery's scrolling grid
+let galleryStructures = null;
+
+function queueStructure(key, watcher) {
+  structureQueue.set(key, watcher);
+  if (!structureGapTimer) loadNextStructure();
+}
+
+// Starts the next queued thumbnail still drawn, then waits out the gap before the next one
+function loadNextStructure() {
+  structureGapTimer = null;
+  for (const [key, watcher] of structureQueue) {
+    structureQueue.delete(key);
+    const thumb = watcher.thumbs.get(key);
+    if (thumb?.isConnected) {
+      loadStructure(thumb, watcher);
+      structureGapTimer = setTimeout(loadNextStructure, STRUCTURE_GAP_MS);
+      return;
+    }
+  }
+}
+
+// PubChem PUG REST 2D structure image for a CID. The thumbnail uses image_size=small, a 100x100 render without
+// atom labels that is fine at 44px. The popup's 300x300 render is a separate request, made only on click
+function structureImageUrl(cid, large = false) {
+  return `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${encodeURIComponent(cid)}/PNG${large ? "" : "?image_size=small"}`;
+}
+
+// "No image" does not fit the thumbnail, so it shows n/a and says the rest in its tooltip
+const STRUCTURE_THUMB_FAILED = '<span class="structure-error">n/a</span>';
+const STRUCTURE_THUMB_FAILED_TITLE = "No image from PubChem, click to retry";
+
+function resetStructures() {
+  pageStructures.timers.forEach(clearTimeout);
+  pageStructures.timers.clear();
+  structureQueue.clear();
+}
+
+// Escapes text for a double-quoted HTML attribute
+function escapeAttr(text) {
+  return escapeHtml(text).replace(/"/g, "&quot;");
+}
+
+// Anonymous request to PubChem so no cookies are stored
+const STRUCTURE_IMG_PENDING = '<span class="inline-spinner" aria-hidden="true"></span><img alt="" crossorigin="anonymous" hidden>';
+
+// A thumbnail's inside: the image when the browser has it, n/a when PubChem had none, else a spinner until it loads
+function structureThumbContent(url) {
+  return failedStructures.has(url) ? STRUCTURE_THUMB_FAILED
+    : loadedStructures.has(url) ? `<img src="${url}" alt="" crossorigin="anonymous">`
+    : STRUCTURE_IMG_PENDING;
+}
+
+// The small thumbnail before a match card's title. Its image is only fetched once it has been in view
+function structureThumbHtml(queryIndex, match, matchIndex) {
+  if (!match.identifier) return "";
+  const cid = String(match.identifier);
+  const name = escapeAttr(match.compound_name || `CID ${cid}`);
+  const failed = failedStructures.has(structureImageUrl(cid));
+  return `<button type="button" class="structure-thumb" data-key="${escapeAttr(`${queryIndex}:${cid}`)}" data-cid="${escapeAttr(cid)}" data-query-index="${queryIndex}" data-match-index="${matchIndex}" aria-haspopup="dialog" aria-label="View 2D structure of ${name}" title="${failed ? STRUCTURE_THUMB_FAILED_TITLE : "View structure"}">${structureThumbContent(structureImageUrl(cid))}</button>`;
+}
+
+// Watches the thumbnails still waiting to load. The previous drawing's elements are dropped, and so are timers and queue entries of keys no longer drawn
+function watchStructures(watcher, thumbs) {
+  watcher.observer.disconnect();
+  watcher.thumbs.clear();
+  thumbs.forEach(thumb => {
+    if (!thumb.querySelector("img[hidden]")) return;
+    if (loadingStructures.has(structureImageUrl(thumb.dataset.cid))) {
+      loadStructure(thumb, watcher);
+      return;
+    }
+    watcher.thumbs.set(thumb.dataset.key, thumb);
+    watcher.observer.observe(thumb);
+  });
+  watcher.timers.forEach((timer, key) => {
+    if (!watcher.thumbs.has(key)) {
+      clearTimeout(timer);
+      watcher.timers.delete(key);
+    }
+  });
+  structureQueue.forEach((owner, key) => {
+    if (owner === watcher && !watcher.thumbs.has(key)) structureQueue.delete(key);
+  });
+}
+
+// Fetches the image at the thumbnail's current size, then swaps out the spinner, or shows a note if PubChem has none
+function loadStructure(thumb, watcher) {
+  watcher.observer.unobserve(thumb);
+  watcher.thumbs.delete(thumb.dataset.key);
+  const img = thumb.querySelector("img");
+  if (!img) return;
+  const url = structureImageUrl(thumb.dataset.cid);
+  loadingStructures.add(url);
+  img.addEventListener("load", () => {
+    loadingStructures.delete(url);
+    loadedStructures.add(url);
+    thumb.querySelector(".inline-spinner")?.remove();
+    img.hidden = false;
+  }, { once: true });
+  img.addEventListener("error", () => {
+    loadingStructures.delete(url);
+    failedStructures.add(url);
+    thumb.innerHTML = STRUCTURE_THUMB_FAILED;
+    // A gallery click opens the match instead of retrying, so only card thumbnails say "click to retry"
+    if (watcher === pageStructures) thumb.title = STRUCTURE_THUMB_FAILED_TITLE;
+  }, { once: true });
+  img.src = url;
+}
+
+// A failed thumbnail retries on click, PubChem may only have been throttling. Otherwise the click opens the popup
+function onStructureThumbClick(thumb) {
+  const url = structureImageUrl(thumb.dataset.cid);
+  if (failedStructures.has(url)) {
+    failedStructures.delete(url);
+    thumb.title = "View structure";
+    thumb.innerHTML = STRUCTURE_IMG_PENDING;
+    loadStructure(thumb, pageStructures);
+    return;
+  }
+  structureModalOpener = `.structure-thumb[data-key="${CSS.escape(thumb.dataset.key)}"]`;
+  showStructureMatch(Number(thumb.dataset.queryIndex), Number(thumb.dataset.matchIndex));
+  document.getElementById("structure-modal").hidden = false;
+  document.getElementById("structure-modal-close").focus();
+}
+
+// "View gallery" under a query's type and status opens the popup straight into the gallery
+function openStructureGallery(queryIndex) {
+  structureModalOpener = `.query-match-count .structure-view-all[data-query-index="${queryIndex}"]`;
+  structureModalQuery = queryIndex;
+  structureModalMatch = -1;
+  // Unhidden first so the gallery can scroll and focus inside it
+  document.getElementById("structure-modal").hidden = false;
+  showStructureGallery();
+}
+
+// A selector for the element that opened the popup, focused again when it closes
+let structureModalOpener = null;
+
+// The query and match the popup shows. The previous and next buttons step through that query's matches
+let structureModalQuery = 0;
+let structureModalMatch = 0;
+// Waits out STRUCTURE_DWELL_MS before fetching the large image, so arrowing through matches only fetches where it stops
+let structureImageTimer = null;
+
+// Switches the popup between one match and the gallery of all the query's matches
+function setStructureGallery(gallery) {
+  const frame = document.getElementById("structure-modal-frame");
+  frame.classList.toggle("gallery", gallery);
+  frame.setAttribute("aria-labelledby", gallery ? "structure-gallery-title" : "structure-modal-title");
+  document.getElementById("structure-focus").hidden = gallery;
+  document.getElementById("structure-gallery").hidden = !gallery;
+  clearTimeout(structureImageTimer);
+  if (!gallery && galleryStructures) watchStructures(galleryStructures, []);
+}
+
+// The gray query box, "Query N" above and the query itself below
+function setStructureQuery(labelId, textId, queryIndex) {
+  const query = allData[queryIndex].query;
+  document.getElementById(labelId).textContent = `Query ${queryIndex + 1}`;
+  const text = document.getElementById(textId);
+  text.textContent = query;
+  text.parentElement.title = query;
+}
+
+// Shows one match large over a darkened page
+function showStructureMatch(queryIndex, matchIndex) {
+  setStructureGallery(false);
+  structureModalQuery = queryIndex;
+  structureModalMatch = matchIndex;
+  const matches = allData[queryIndex].matches;
+  const cid = String(matches[matchIndex].identifier);
+  const name = matches[matchIndex].compound_name || `CID ${cid}`;
+  const title = document.getElementById("structure-modal-title");
+  title.textContent = name;
+  title.title = name;
+  title.href = `https://pubchem.ncbi.nlm.nih.gov/compound/${encodeURIComponent(cid)}`;
+  document.getElementById("structure-modal-cid").textContent = `PubChem CID ${cid}`;
+  // With all hits requested every popup shows its match number, 1 of 1 included
+  document.getElementById("structure-modal-match").hidden = !allHitsRequested;
+  document.getElementById("structure-modal-match-text").textContent = `Match ${matchIndex + 1} of ${matches.length}`;
+  setStructureQuery("structure-modal-query-label", "structure-modal-query-text", queryIndex);
+
+  // Stepping and the gallery only exist for a query with more than one match
+  const single = matches.length < 2;
+  const prev = document.getElementById("structure-prev");
+  const next = document.getElementById("structure-next");
+  prev.hidden = next.hidden = single;
+  prev.setAttribute("aria-disabled", String(matchIndex === 0));
+  next.setAttribute("aria-disabled", String(matchIndex === matches.length - 1));
+  // "View all" only present on multiple matches, so a lone match reads just "Match 1 of 1"
+  document.getElementById("structure-view-all-group").hidden = single;
+  document.getElementById("structure-view-all").setAttribute("aria-label", `View all ${matches.length} matches`);
+
+  const url = structureImageUrl(cid, true);
+  const frame = document.getElementById("structure-modal-image");
+  const img = document.createElement("img");
+  img.crossOrigin = "anonymous";
+  img.alt = `2D structure of ${name}`;
+  if (loadedStructures.has(url)) {
+    img.src = url;
+    frame.replaceChildren(img);
+    return;
+  }
+  const spinner = Object.assign(document.createElement("span"), { className: "inline-spinner" });
+  spinner.setAttribute("aria-hidden", "true");
+  img.hidden = true;
+  frame.replaceChildren(spinner, img);
+  img.addEventListener("load", () => { loadedStructures.add(url); spinner.remove(); img.hidden = false; }, { once: true });
+  img.addEventListener("error", () => {
+    frame.replaceChildren(Object.assign(document.createElement("span"), {
+      className: "structure-error",
+      textContent: "Structure image unavailable from PubChem",
+    }));
+  }, { once: true });
+  structureImageTimer = setTimeout(() => { img.src = url; }, STRUCTURE_DWELL_MS);
+}
+
+function stepStructureMatch(step) {
+  const matchIndex = structureModalMatch + step;
+  if (matchIndex < 0 || matchIndex >= allData[structureModalQuery].matches.length) return;
+  showStructureMatch(structureModalQuery, matchIndex);
+}
+
+// All the query's matches in order as small images, loaded through the same paced queue as the cards
+function showStructureGallery() {
+  setStructureGallery(true);
+  const queryIndex = structureModalQuery;
+  const matches = allData[queryIndex].matches;
+  document.getElementById("structure-gallery-title").textContent = `All ${matches.length} Matches`;
+  setStructureQuery("structure-gallery-query-label", "structure-gallery-query-text", queryIndex);
+  const grid = document.getElementById("structure-gallery-grid");
+  grid.innerHTML = matches.map((match, i) => {
+    const cid = String(match.identifier);
+    const name = escapeAttr(match.compound_name || `CID ${cid}`);
+    return `<button type="button" class="structure-gallery-item${i === structureModalMatch ? " current" : ""}" data-match-index="${i}" title="${name}">
+      <span class="structure-gallery-image" data-key="${escapeAttr(`g:${queryIndex}:${cid}`)}" data-cid="${escapeAttr(cid)}">${structureThumbContent(structureImageUrl(cid))}</span>
+      <span class="structure-gallery-match">Match ${i + 1}</span>
+      <span class="structure-gallery-name">${name}</span>
+    </button>`;
+  }).join("");
+  galleryStructures ??= structureWatcher(grid);
+  watchStructures(galleryStructures, grid.querySelectorAll(".structure-gallery-image"));
+  // Opens on the match the popup was showing, or at the top when opened from the query's "View gallery"
+  const current = grid.children[structureModalMatch] ?? grid.firstElementChild;
+  current.scrollIntoView({ block: "center" });
+  current.focus({ preventScroll: true });
+}
+
+// Closing focuses the thumbnail that opened the popup without scrolling, so the page stays where it was
+function hideStructureModal() {
+  const modal = document.getElementById("structure-modal");
+  if (modal.hidden) return;
+  modal.hidden = true;
+  setStructureGallery(false);
+  document.querySelector(structureModalOpener)?.focus({ preventScroll: true });
+  structureModalOpener = null;
+}
+
+// "View compound details" closes the popup and scrolls to the card of the match it was showing. Centered, since the
+// fixed navbar would cover a card scrolled to the top
+function showStructureMatchCard() {
+  const cid = String(allData[structureModalQuery].matches[structureModalMatch].identifier);
+  hideStructureModal();
+  const thumb = document.querySelector(`.structure-thumb[data-key="${CSS.escape(`${structureModalQuery}:${cid}`)}"]`);
+  thumb?.closest(".match-item").scrollIntoView({ block: "center", behavior: "smooth" });
+  thumb?.focus({ preventScroll: true });
 }
 
 function escapeHtml(text) {
