@@ -392,8 +392,10 @@ func sortedTargets() []string {
 }
 
 // matchQualityNote documents the match-quality fields every convert result
-// carries, appended to both convert tool descriptions
-const matchQualityNote = " Results carry the match quality the REST API returns: match_level distinguishes exact local matches, first-block matches and PubChem Live fallback hits, and found_match/error_message report misses."
+// carries, appended to both convert tool descriptions. Tool descriptions are
+// capped at 300 characters by the wcmc-mcp conformance suite, so this stays
+// tight on purpose
+const matchQualityNote = " Results carry match quality: match_level tells exact local matches, first-block matches and PubChem Live fallback hits apart."
 
 // convertToolOptions are the options shared by convert and convert_batch
 func convertToolOptions() []mcpgo.ToolOption {
@@ -417,7 +419,7 @@ func convertToolOptions() []mcpgo.ToolOption {
 
 func convertTool() mcpgo.Tool {
 	opts := append(convertToolOptions(),
-		mcpgo.WithDescription("Translate one chemical identifier to its other identifiers and properties against the CTS-Lite dataset."+matchQualityNote),
+		mcpgo.WithDescription("Translate one chemical identifier (name, InChI, InChIKey, SMILES, formula, PubChem CID, HMDB ID or CAS ID) to its other identifiers and properties."+matchQualityNote),
 		mcpgo.WithString("identifier",
 			mcpgo.Description("The identifier to translate: a compound name, InChI, InChIKey, SMILES, molecular formula, PubChem CID, HMDB ID or CAS ID"),
 			mcpgo.Required(),

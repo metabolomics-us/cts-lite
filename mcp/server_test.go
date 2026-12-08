@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -452,5 +453,50 @@ func TestRealMcpClientConnectsAndCallsTools(t *testing.T) {
 	text, ok := callResult.Content[0].(mcpgo.TextContent)
 	if !ok || !strings.Contains(text.Text, `"found_match":true`) || !strings.Contains(text.Text, `"match_level":"Exact Name"`) {
 		t.Errorf("convert result missing a found match: %v", callResult.Content)
+	}
+}
+
+// TestToolsSatisfyWcmcConformGates pins the limits the wcmc-mcp conformance
+// suite enforces on every tool, so a description edit cannot silently break
+// portal registration
+func TestToolsSatisfyWcmcConformGates(t *testing.T) {
+	h := newTestHandler(t)
+
+	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+
+	var resp struct {
+		Result struct {
+			Tools []struct {
+				Name        string `json:"name"`
+				Description string `json:"description"`
+				InputSchema struct {
+					Properties map[string]any `json:"properties"`
+				} `json:"inputSchema"`
+			} `json:"tools"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("tools/list response unparseable: %v", err)
+	}
+
+	namePattern := regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
+	for _, tool := range resp.Result.Tools {
+		if !namePattern.MatchString(tool.Name) {
+			t.Errorf("%q is not snake_case", tool.Name)
+		}
+		if tool.Description == "" {
+			t.Errorf("%q has no description", tool.Name)
+		}
+		if len(tool.Description) > 300 {
+			t.Errorf("%q description is %d chars, max 300", tool.Name, len(tool.Description))
+		}
+		if n := len(tool.InputSchema.Properties); n > 8 {
+			t.Errorf("%q has %d top-level parameters, max 8", tool.Name, n)
+		}
 	}
 }

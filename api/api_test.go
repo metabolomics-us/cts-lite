@@ -90,8 +90,8 @@ func fakeMethaneCompound() *model.Compound {
 		LiteratureCount:     18,
 		PatentCount:         7,
 		AnnotationTypeCount: 8,
-		CASIDs:  []string{"74-82-8", "1333-74-0"},
-		HMDBIDs: []string{"HMDB0002714"},
+		CASIDs:              []string{"74-82-8", "1333-74-0"},
+		HMDBIDs:             []string{"HMDB0002714"},
 	}
 }
 
