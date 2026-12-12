@@ -61,6 +61,8 @@ skip_clone: true
 
 labels:
   cluster: hive
+  cpus: "4"
+  mem: "5G"
 
 steps:
   - name: checkout
