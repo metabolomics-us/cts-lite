@@ -313,7 +313,12 @@ func (t *tools) runMatch(ctx context.Context, queries any, opts matchOpts) ([]by
 		params = append(params, "classyfire=true")
 	}
 	if opts.queryType != "" && opts.queryType != "auto" {
-		params = append(params, "query_type="+opts.queryType)
+		queryType := opts.queryType
+		// The MCP schema uses pubchem_cid, while /match accepts pubchem_id.
+		if queryType == "pubchem_cid" {
+			queryType = "pubchem_id"
+		}
+		params = append(params, "query_type="+queryType)
 	}
 	url := "/match"
 	if len(params) > 0 {
