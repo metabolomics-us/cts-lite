@@ -87,15 +87,37 @@ func TestNormalizeHMDB(t *testing.T) {
 	}
 }
 
+func TestChEBINumber(t *testing.T) {
+	for in, want := range map[string]int{
+		"CHEBI:27732":      27732,
+		"chebi_027732":     27732,
+		"CHEBI27732":       27732,
+		"CHEBI: 27732":     0,
+		"CHEBI:0":          0,
+		"CHEBI:":           0,
+		"CHEBI:1234567890": 0,
+		"caffeine":         0,
+	} {
+		if got, _ := ChEBINumber(in); got != want {
+			t.Errorf("ChEBINumber(%q) = %d, want %d", in, got, want)
+		}
+	}
+	if diff := cmp.Diff([]int{33813, 15377}, SplitChEBI("CHEBI:33813|CHEBI:15377|chebi:015377|junk")); diff != "" {
+		t.Errorf("SplitChEBI mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func TestIsJunk(t *testing.T) {
 	for in, want := range map[string]bool{
 		// One per junk rule
-		"EINECS 200-064-1":              true, // ec_number
-		"R16CO5Y76E":                    true, // unii
-		"Aspirin 100 ug/ml in methanol": true, // solution_product
-		"DTXCID90123":                   true, // dsstox
-		"CHEMBL25":                      true, // chembl
-		"NSC 27223":                     true, // registry_prefixed
+		"EINECS 200-064-1":                 true, // ec_number
+		"R16CO5Y76E":                       true, // unii
+		"Aspirin 100 ug/ml in methanol":    true, // solution_product
+		"DTXCID90123":                      true, // dsstox
+		"CHEMBL25":                         true, // chembl
+		"CHEBI:15365":                      true, // chebi
+		"CHEBI:12755; (acyl-CoA); [M+H]+;": true, // chebi
+		"NSC 27223":                        true, // registry_prefixed
 		"4-10-00-00138 (Beilstein Handbook Reference)": true, // beilstein_ref
 		"BSYNRYMUTXBXSQ-UHFFFAOYSA-N":                  true, // inchi_like
 		"WLN: QVR BOV1":                                true, // wln
@@ -111,7 +133,6 @@ func TestIsJunk(t *testing.T) {
 		"a-ketoglutaric acid":           false, // informal Greek, not mangled
 		"WY-14643":                      false, // devCode
 		"E1520":                         false, // shortCode
-		"CHEBI:15365":                   false, // ChEBI IDs are queryable names
 	} {
 		if got := isJunk(in); got != want {
 			t.Errorf("isJunk(%q) = %v, want %v", in, got, want)
@@ -126,7 +147,7 @@ func TestIsJunk(t *testing.T) {
 
 func TestFilter(t *testing.T) {
 	names, cas := Filter("Aspirin", "aspirin|ACETYLSALICYLIC ACID|50-78-2|UNII-R16CO5Y76E|CHEBI:15365|DTXSID5020108|WY-14643|E 330|Acetylsalicylic acid [INCI]|MFCD00002430|a,|141-40-0")
-	want := []Name{{"aspirin", 0}, {"acetylsalicylic acid", 1}, {"chebi:15365", 2}, {"wy-14643", 3}, {"e 330", 4}}
+	want := []Name{{"aspirin", 0}, {"acetylsalicylic acid", 1}, {"wy-14643", 2}, {"e 330", 3}}
 	if diff := cmp.Diff(want, names); diff != "" {
 		t.Errorf("names mismatch (-want +got):\n%s", diff)
 	}
