@@ -48,7 +48,7 @@ cleanup_on_failure() {
   for category in "${!pubchem_categories[@]}"; do
     [[ -f "${category}.csv" ]] && temp_files+=("${category}.csv")
   done
-  for f in pubchem.csv reordered_pubchem.csv deduped_reordered_pubchem.csv hmdb_deduped_reordered_pubchem.csv gnps_compounds.csv; do
+  for f in pubchem.csv reordered_pubchem.csv deduped_reordered_pubchem.csv hmdb_deduped_reordered_pubchem.csv chebi_hmdb_deduped_reordered_pubchem.csv gnps_compounds.csv; do
     [[ -f "$f" ]] && temp_files+=("$f")
   done
 
@@ -140,8 +140,16 @@ add_hmdb_ids() {
   echo "Adding HMDB IDs..."
   go run "${SCRIPT_DIR}/hmdb-join/hmdb-join.go" deduped_reordered_pubchem.csv hmdb_deduped_reordered_pubchem.csv
   rm deduped_reordered_pubchem.csv
+  divider
+}
+
+# chebi_inchikey_cids.tsv is committed, regenerate it with chebi-inchikey-cids
+add_chebi_ids() {
+  echo "Adding ChEBI IDs..."
+  go run "${SCRIPT_DIR}/chebi-join/chebi-join.go" hmdb_deduped_reordered_pubchem.csv "${SCRIPT_DIR}/../chebi_inchikey_cids.tsv" chebi_hmdb_deduped_reordered_pubchem.csv
+  rm hmdb_deduped_reordered_pubchem.csv
   echo "Moving dataset into place..."
-  mv hmdb_deduped_reordered_pubchem.csv "${SCRIPT_DIR}/../${DATASET_NAME}"
+  mv chebi_hmdb_deduped_reordered_pubchem.csv "${SCRIPT_DIR}/../${DATASET_NAME}"
   divider
 }
 
@@ -178,6 +186,7 @@ main() {
   adjust_csv_headers
   remove_duplicates
   add_hmdb_ids
+  add_chebi_ids
   print_summary
   push_to_s3
 }
