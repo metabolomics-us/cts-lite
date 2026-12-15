@@ -19,7 +19,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 )
 
-// attachExternalIDs adds CAS and HMDB IDs to the results' matches. They only add
+// attachExternalIDs adds CAS, HMDB and ChEBI IDs to the results' matches. They only add
 // detail, so a failed lookup is logged and the matches go out without them
 func attachExternalIDs(index *model.PubChemIndex, results []*model.SingleResult) {
 	var compounds []*model.Compound
@@ -27,13 +27,14 @@ func attachExternalIDs(index *model.PubChemIndex, results []*model.SingleResult)
 		compounds = append(compounds, r.Matches...)
 	}
 	if err := index.AttachExternalIDs(compounds); err != nil {
-		log.Printf("Failed to attach CAS/HMDB IDs: %v", err)
+		log.Printf("Failed to attach CAS/HMDB/ChEBI IDs: %v", err)
 	}
 }
 
 // Query types with no ambiguity, so one on a line means the line is a list instead of a long name
 var strongQueryTypes = map[string]bool{
 	"inchikey": true, "inchi": true, "bad_inchikey": true, "bad_inchi": true, "cas": true, "bad_cas": true, "hmdb": true, "bad_hmdb": true,
+	"chebi": true, "bad_chebi": true,
 }
 
 // Query types that might be found inside a name (i.e. Tween 80, 80 is a CID)
@@ -276,7 +277,7 @@ func Match(index *model.PubChemIndex, w http.ResponseWriter, r *http.Request) {
 		forced = ""
 	}
 	if _, ok := forcedQueryTypes[forced]; forced != "" && !ok {
-		http.Error(w, "Invalid query_type, expected auto, pubchem_id, inchikey, inchi, smiles, formula, cas, hmdb or name", http.StatusBadRequest)
+		http.Error(w, "Invalid query_type, expected auto, pubchem_id, inchikey, inchi, smiles, formula, cas, hmdb, chebi or name", http.StatusBadRequest)
 		return
 	}
 
@@ -374,7 +375,10 @@ func Match(index *model.PubChemIndex, w http.ResponseWriter, r *http.Request) {
 		case "hmdb":
 			matchHMDB(index, q, result, topHitOnly)
 
-		case "bad_pubchem_id", "bad_inchi", "bad_inchikey", "bad_cas", "bad_hmdb":
+		case "chebi":
+			matchChEBI(index, q, result, topHitOnly)
+
+		case "bad_pubchem_id", "bad_inchi", "bad_inchikey", "bad_cas", "bad_hmdb", "bad_chebi":
 			result.MatchFound = false
 			result.ErrMsg = malformedQueryErrors[result.QueryType]
 
@@ -428,7 +432,7 @@ func Match(index *model.PubChemIndex, w http.ResponseWriter, r *http.Request) {
 	// Attempt a live PubChem lookup for anything that missed locally (except names and unidentified)
 	// onSettled hears about each result as soon as its lookup is over, nil when not streaming
 	fallback := func(onSettled func(index int)) {
-		// A PubChem hit gets its CAS and HMDB IDs before anything sees the result
+		// A PubChem hit gets its CAS, HMDB and ChEBI IDs before anything sees the result
 		settled := func(i int) {
 			attachExternalIDs(index, results[i:i+1])
 			// The fallback rewrites the error, so the forced note goes back on

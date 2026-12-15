@@ -274,6 +274,12 @@ func parseQueryType(q string) string {
 		}
 		return "bad_hmdb"
 
+	case synonyms.IsChEBIShaped(q):
+		if _, ok := synonyms.ChEBINumber(q); ok {
+			return "chebi"
+		}
+		return "bad_chebi"
+
 	case strings.ContainsAny(q, smilesPunctuation):
 		return "smiles"
 

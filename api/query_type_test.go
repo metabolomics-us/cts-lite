@@ -82,6 +82,11 @@ func TestParseQueryTypeClassification(t *testing.T) {
 		{"hmdb_prefix_only", "hmdb", "bad_hmdb"},
 		{"hmdb_prefix_colon", "HMDB:", "bad_hmdb"},
 		{"inchikey_starting_hmdb", "HMDBNQQPXAFNTW-UHFFFAOYSA-N", "inchikey"},
+		{"chebi_colon", "CHEBI:27732", "chebi"},
+		{"chebi_lowercase_underscore", "chebi_27732", "chebi"},
+		{"chebi_with_space", "CHEBI 27732", "name"},
+		{"chebi_zero", "CHEBI:0", "bad_chebi"},
+		{"chebi_prefix_colon", "CHEBI:", "bad_chebi"},
 		{"name_with_space", "lactic acid", "name"},
 		{"name_with_space_and_colon", "PC 16:0_18:1", "name"},
 

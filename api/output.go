@@ -15,10 +15,10 @@ var CSVHeader = []string{
 	"query", "query_type", "converted_query", "found_match", "match_level", "error_message",
 	"pubchem_cid", "inchikey", "inchi", "smiles", "compound_name",
 	"molecular_formula", "exact_mass", "literature_count", "patent_count", "annotation_type_count",
-	"cas_ids", "hmdb_ids",
+	"cas_ids", "hmdb_ids", "chebi_ids",
 }
 
-// used to join a compound's CAS or HMDB IDs into one CSV cell
+// used to join a compound's CAS, HMDB or ChEBI IDs into one CSV cell
 const csvIDSeparator = ";"
 
 // writeResultsAsCSV converts the results to CSV format and writes to the response writer
@@ -58,8 +58,9 @@ func writeResultsAsCSV(w http.ResponseWriter, results []*model.SingleResult, cla
 				strconv.FormatBool(result.MatchFound),
 				result.MatchLevel,
 				result.ErrMsg,
-				"", "", "", "", "", "", "", "", "", "", "", "", // Empty compound fields
 			}
+			// Empty compound fields, one per header column after the six above
+			row = append(row, make([]string, len(CSVHeader)-len(row))...)
 			if classyfireEnabled {
 				row = append(row, cfFields(nil)...)
 			}
@@ -88,6 +89,7 @@ func writeResultsAsCSV(w http.ResponseWriter, results []*model.SingleResult, cla
 					strconv.FormatFloat(float64(match.AnnotationTypeCount), 'f', -1, 32),
 					strings.Join(match.CASIDs, csvIDSeparator),
 					strings.Join(match.HMDBIDs, csvIDSeparator),
+					strings.Join(match.ChEBIIDs, csvIDSeparator),
 				}
 				if classyfireEnabled {
 					row = append(row, cfFields(match.ClassyFire)...)
