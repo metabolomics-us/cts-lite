@@ -178,6 +178,7 @@ func TestConvertMatchesTheEquivalentRestCall(t *testing.T) {
 	}{
 		{"name query", map[string]any{"identifier": "Water"}, ""},
 		{"pubchem id", map[string]any{"identifier": "1"}, ""},
+		{"explicit PubChem CID", map[string]any{"identifier": "1", "query_type": "pubchem_cid"}, "?query_type=pubchem_id"},
 		{"inchikey", map[string]any{"identifier": "MYFAKEINCHIKEY-ISRIGHTHER-E"}, ""},
 		{"no match", map[string]any{"identifier": "not_a_real_compound_xyzzy"}, ""},
 		{"all hits", map[string]any{"identifier": "oxidane", "top_hit_only": false}, "?top_hit_only=false"},
@@ -275,6 +276,36 @@ func TestConvertBatchMatchesTheEquivalentRestCall(t *testing.T) {
 
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("convert_batch result differs from REST (-want +got):\n%s", diff)
+	}
+}
+
+func TestConvertBatchWithExplicitPubChemCID(t *testing.T) {
+	h := newTestHandler(t)
+	mustRPC(t, h, initializePayload)
+
+	text, isError := callTool(t, h, "convert_batch", map[string]any{
+		"identifiers": []string{"1", "2"},
+		"query_type":  "pubchem_cid",
+		"to":          []string{"formula"},
+	})
+	if isError {
+		t.Fatalf("convert_batch returned an error: %s", text)
+	}
+
+	results := decodeResults(t, []byte(text))
+	if len(results) != 2 {
+		t.Fatalf("expected two results, got %d", len(results))
+	}
+	for i, wantFormula := range []string{"H2O", "CH4"} {
+		result := results[i]
+		matches, _ := result["matches"].([]any)
+		if result["found_match"] != true || len(matches) != 1 {
+			t.Fatalf("result %d did not match exactly one compound: %v", i, result)
+		}
+		match, _ := matches[0].(map[string]any)
+		if got := match["molecular_formula"]; got != wantFormula {
+			t.Errorf("result %d formula = %v, want %s", i, got, wantFormula)
+		}
 	}
 }
 

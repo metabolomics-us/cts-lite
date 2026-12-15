@@ -78,6 +78,8 @@ steps:
 
   - name: gates
     image: bash
+    environment:
+      GOTOOLCHAIN: go1.25.5
     commands:
       - 'set -eu'
       - 'bash ops/ci/woodpecker-gates.sh go'
