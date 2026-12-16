@@ -38,7 +38,7 @@
             <section class="doc-section">
                 <p class="doc-intro">
                 <strong style="color: #1a3e68">CTS-Lite</strong> is a lightweight <i>Chemical Translation Service</i>, and the successor to the Fiehn Lab's original <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2951090/" target="_blank">CTS</a>.
-                It allows users to easily match Compound Names, InChIs, InChIKeys, SMILES, Molecular Formulas, PubChem CIDs, HMDB IDs, and CAS IDs against the <strong>100+ million compounds</strong> from the PubChem database.
+                It allows users to easily match Compound Names, InChIs, InChIKeys, SMILES, Molecular Formulas, PubChem CIDs, HMDB IDs, ChEBI IDs, and CAS IDs against the <strong>100+ million compounds</strong> from the PubChem database.
                 </p>
             </section>
 
@@ -130,7 +130,7 @@
                         <strong>Lines over 10 words are always split:</strong> 99.9% of PubChem names are 10 words or fewer
                     </li>
                     <li>
-                        <strong>Mixed lines are read as one name:</strong> A line mixing names and identifiers, like <code class="inline-code">C6H12O6 lactic acid</code>, is looked up as a single name (unless the identifiers are 'strong' identifiers, which include InChIKey, InChI, CAS ID, or HMDB ID, in which case each word is queried individually)
+                        <strong>Mixed lines are read as one name:</strong> A line mixing names and identifiers, like <code class="inline-code">C6H12O6 lactic acid</code>, is looked up as a single name (unless the identifiers are 'strong' identifiers, which include InChIKey, InChI, CAS ID, HMDB ID, or ChEBI ID, in which case each word is queried individually)
                     </li>
                 </ul>
                 <p>
@@ -177,6 +177,9 @@
                     <li>
                         <strong>HMDB ID:</strong> <code class="inline-code">HMDB</code> followed by 1 to 7 digits, e.g. <code class="inline-code">HMDB0001847</code>. Legacy 5-digit IDs (<code class="inline-code">HMDB01847</code>) are padded to 7 digits
                     </li>
+                    <li>
+                        <strong>ChEBI ID:</strong> <code class="inline-code">CHEBI</code> followed by its number, e.g. <code class="inline-code">CHEBI:27732</code>. The <code class="inline-code">:</code> may also be <code class="inline-code">_</code>, <code class="inline-code">-</code>, or left out
+                    </li>
                 </ul>
                 <p>
                 Some entries, like <code class="inline-code">CO</code>, are valid as both SMILES and molecular formula. These are tried as SMILES first, then as a formula. Avoid this ambiguity by <a href="#forced-query-type">forcing the query type</a>.
@@ -207,6 +210,9 @@
                     <li>
                         <strong>HMDB IDs</strong> with no digits or more than 7 digits
                     </li>
+                    <li>
+                        <strong>ChEBI IDs</strong> with no number, or the number 0
+                    </li>
                 </ul>
                 <p>
                     Entries with no letters that fit none of the formats, like <code class="inline-code">???</code>, are reported as unidentified. Anything else with letters is searched as a compound name.
@@ -223,7 +229,7 @@
                 The query matched a compound in the CTS-Lite database exactly. The match level names the identifier that matched: <code class="inline-code">Exact "query_type"</code>.
                 </p>
                 <p>
-                    A SMILES or InChI that was matched through its <a href="#rdkit-conversion">converted InChIKey</a> is reported as <code class="inline-code">Exact InChIKey</code>. An HMDB ID padded to 7 digits (<code class="inline-code">HMDB01847</code> → <code class="inline-code">HMDB0001847</code>) is still an <code class="inline-code">Exact HMDB</code> match. The query that was used for these matches is returned in <code class="inline-code">converted_query</code>.
+                    A SMILES or InChI that was matched through its <a href="#rdkit-conversion">converted InChIKey</a> is reported as <code class="inline-code">Exact InChIKey</code>. An HMDB ID padded to 7 digits (<code class="inline-code">HMDB01847</code> → <code class="inline-code">HMDB0001847</code>) is still an <code class="inline-code">Exact HMDB</code> match, and a lowercase or zero-padded ChEBI ID (<code class="inline-code">chebi:027732</code> → <code class="inline-code">CHEBI:27732</code>) is still an <code class="inline-code">Exact ChEBI</code> match. The query that was used for these matches is returned in <code class="inline-code">converted_query</code>.
                 </p>
                 <h4 class="doc-subheading" id="name-variant-matches">Name Variant Matches</h4>
                 <p>
@@ -244,7 +250,7 @@
                     Queries that do not find a match in the local database are forwarded to PubChem. A live lookup is performed against all 124 million compounds of PubChem. PubChem Live queries take longer than local database matches. Their match levels start with <code class="inline-code">PubChem Live:</code>, e.g. <code class="inline-code">PubChem Live: Exact InChIKey</code>.
                 </p>
                 <p>
-                    Compound names, CAS IDs and HMDB IDs are searched in the CTS-Lite database only, and are never sent to PubChem Live.
+                    Compound names, CAS IDs, HMDB IDs, and ChEBI IDs are searched in the CTS-Lite database only, and are never sent to PubChem Live.
                 </p>
                 <p>
                     A PubChem Live match can sometimes return something slightly different to the exact query provided by the user. For example, querying <code class="inline-code">H4C</code> will return <code class="inline-code">CH4</code>, and <code class="inline-code">CH3COOH</code> will return <code class="inline-code">C2H4O2</code>. This can even occur with some SMILES queries, because RDKit is used in the background to convert SMILES queries into InChIKeys before querying PubChem.
@@ -371,7 +377,7 @@
                 </div>
 
                 <p style="margin-bottom: -10px">
-                Specify a forced query type: (auto | name | smiles | inchikey | inchi | formula | pubchem_id | hmdb | cas)
+                Specify a forced query type: (auto | name | smiles | inchikey | inchi | formula | pubchem_id | hmdb | chebi | cas)
                 </p>
                 <div class="code-block">
                     <code>"cts-lite.metabolomics.us/match<strong>?query_type=inchikey</strong>"</code>
@@ -414,7 +420,8 @@
         "patent_count": 30606,
         "annotation_type_count": 19,
         "cas_ids": ["58-08-2", "114303-55-8"],
-        "hmdb_ids": ["HMDB0001847"]
+        "hmdb_ids": ["HMDB0001847"],
+        "chebi_ids": ["CHEBI:27732"]
       }
     ],
     "error_message": ""
@@ -437,7 +444,8 @@
         "patent_count": 331199,
         "annotation_type_count": 16,
         "cas_ids": ["10034-85-2"],
-        "hmdb_ids": ["HMDB0059634"]
+        "hmdb_ids": ["HMDB0059634"],
+        "chebi_ids": ["CHEBI:24859", "CHEBI:37142", "CHEBI:43451"]
       }
     ],
     "error_message": ""
@@ -458,14 +466,14 @@
 
                 <p style="font-weight: bold; font-size: 1rem; display: block; margin-bottom: -10px;">CSV</p>
                 <div class="code-block">
-                    <pre><code>query,query_type,converted_query,found_match,match_level,error_message,pubchem_cid,inchikey,inchi,smiles,compound_name,molecular_formula,exact_mass,literature_count,patent_count,annotation_type_count,cas_ids,hmdb_ids
-caffeine,name,,true,Exact Name,,2519,RYYVLZVUVIJVGH-UHFFFAOYSA-N,"InChI=1S/C8H10N4O2/c1-10-4-9-6-5(10)7(13)12(3)8(14)11(6)2/h4H,1-3H3",CN1C=NC2=C1C(=O)N(C(=O)N2C)C,Caffeine,C8H10N4O2,194.080368,73561,30606,19,58-08-2;114303-55-8,HMDB0001847
-XMBWDFGMSWQBCA-UHDFADDYSA-N,inchikey,,true,First Block,,24841,XMBWDFGMSWQBCA-UHFFFAOYSA-N,InChI=1S/HI/h1H,I,Hydrogen iodide,HI,127.9123,4443,331199,16,10034-85-2,HMDB0059634
-fake_compound,name,,false,,No compound found,,,,,,,,,,,,
+                    <pre><code>query,query_type,converted_query,found_match,match_level,error_message,pubchem_cid,inchikey,inchi,smiles,compound_name,molecular_formula,exact_mass,literature_count,patent_count,annotation_type_count,cas_ids,hmdb_ids,chebi_ids
+caffeine,name,,true,Exact Name,,2519,RYYVLZVUVIJVGH-UHFFFAOYSA-N,"InChI=1S/C8H10N4O2/c1-10-4-9-6-5(10)7(13)12(3)8(14)11(6)2/h4H,1-3H3",CN1C=NC2=C1C(=O)N(C(=O)N2C)C,Caffeine,C8H10N4O2,194.080368,73561,30606,19,58-08-2;114303-55-8,HMDB0001847,CHEBI:27732
+XMBWDFGMSWQBCA-UHDFADDYSA-N,inchikey,,true,First Block,,24841,XMBWDFGMSWQBCA-UHFFFAOYSA-N,InChI=1S/HI/h1H,I,Hydrogen iodide,HI,127.9123,4443,331199,16,10034-85-2,HMDB0059634,CHEBI:24859;CHEBI:37142;CHEBI:43451
+fake_compound,name,,false,,No compound found,,,,,,,,,,,,,
                     </code></pre>
                 </div>
                 <p style="color: #4B535D; margin-left: 1rem">
-                * A compound with several CAS or HMDB IDs lists them in one cell, separated by <code class="inline-code">;</code> (see <code class="inline-code">58-08-2;114303-55-8</code> above)
+                * A compound with several CAS, HMDB, or ChEBI IDs lists them in one cell, separated by <code class="inline-code">;</code> (see <code class="inline-code">58-08-2;114303-55-8</code> above)
                 </p>
                 <p style="color: #4B535D; margin-left: 1rem">
                 * With ClassyFire enabled, seven more columns are appended: the <a href="#classyfire">six ClassyFire fields</a> and a potential error message
@@ -497,13 +505,13 @@ fake_compound,name,,false,,No compound found,,,,,,,,,,,,
                 <h4 class="doc-subheading" id="mcp-tools">Tools</h4>
                 <p>The server exposes exactly four tools. The status tools carry a <code class="inline-code">cts_</code> prefix because the MCP portal serves one global tool namespace across all its servers:</p>
                 <ul>
-                    <li><strong><code class="inline-code">convert</code></strong> — translate one identifier (name, InChI, InChIKey, SMILES, formula, PubChem CID, HMDB ID or CAS ID) to the other identifiers and properties of the compound. The core tool.</li>
+                    <li><strong><code class="inline-code">convert</code></strong> — translate one identifier (name, InChI, InChIKey, SMILES, formula, PubChem CID, HMDB ID, ChEBI ID or CAS ID) to the other identifiers and properties of the compound. The core tool.</li>
                     <li><strong><code class="inline-code">convert_batch</code></strong> — translate up to 1,000 identifiers in one call, with one result per identifier in order. Same semantics as <code class="inline-code">convert</code>.</li>
                     <li><strong><code class="inline-code">cts_service_info</code></strong> — what this server is: dataset provenance, supported identifier types, version, documentation links.</li>
                     <li><strong><code class="inline-code">cts_health</code></strong> — server, dataset and ClassyFire backend status.</li>
                 </ul>
                 <p>
-                Both convert tools accept the same optional parameters, which map one-to-one onto the <a href="#request-parameters">REST request parameters</a>: <code class="inline-code">query_type</code> (force a type instead of auto-detection; <code class="inline-code">auto</code> by default), <code class="inline-code">top_hit_only</code> (default <code class="inline-code">true</code>), <code class="inline-code">first_block_matches</code> (default <code class="inline-code">true</code>) and <code class="inline-code">classyfire</code> (default <code class="inline-code">false</code>). The convert tools additionally accept <code class="inline-code">to</code>, a list of target types (<code class="inline-code">pubchem_cid</code>, <code class="inline-code">name</code>, <code class="inline-code">inchi</code>, <code class="inline-code">inchikey</code>, <code class="inline-code">smiles</code>, <code class="inline-code">formula</code>, <code class="inline-code">cas</code>, <code class="inline-code">hmdb</code>) that trims each match to just those fields.
+                Both convert tools accept the same optional parameters, which map one-to-one onto the <a href="#request-parameters">REST request parameters</a>: <code class="inline-code">query_type</code> (force a type instead of auto-detection; <code class="inline-code">auto</code> by default), <code class="inline-code">top_hit_only</code> (default <code class="inline-code">true</code>), <code class="inline-code">first_block_matches</code> (default <code class="inline-code">true</code>) and <code class="inline-code">classyfire</code> (default <code class="inline-code">false</code>). The convert tools additionally accept <code class="inline-code">to</code>, a list of target types (<code class="inline-code">pubchem_cid</code>, <code class="inline-code">name</code>, <code class="inline-code">inchi</code>, <code class="inline-code">inchikey</code>, <code class="inline-code">smiles</code>, <code class="inline-code">formula</code>, <code class="inline-code">cas</code>, <code class="inline-code">hmdb</code>, <code class="inline-code">chebi</code>) that trims each match to just those fields.
                 </p>
                 <p>
                 Every result carries the <a href="#match-levels">match quality</a> the REST API returns: <code class="inline-code">match_level</code> distinguishes exact local matches, name variants, first-block matches and live PubChem fallback hits (prefixed <code class="inline-code">PubChem Live</code>), and <code class="inline-code">found_match</code>/<code class="inline-code">error_message</code> report misses.
