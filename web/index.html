@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="google-site-verification" content="7x8U49PGGWOtDvOAekV2dNrRD7R1VX0_hnkstdzap5o" />
-    <meta name="description" content="Easily translate chemical identifiers via the web or REST API. From Compound Name to InChIKey to SMILES to Molecular Formula to InChI to PubChem ID to HMDB to CAS | UC Davis Fiehn Lab">
+    <meta name="description" content="Easily translate chemical identifiers via the web or REST API. From Compound Name to InChIKey to SMILES to Molecular Formula to InChI to PubChem ID to HMDB to ChEBI to CAS | UC Davis Fiehn Lab">
     <link rel="canonical" href="https://cts-lite.metabolomics.us">
     <meta name="theme-color" content="#1a3e68">
     <meta property="og:title" content="CTS-Lite | Chemical Translation Service">
@@ -48,6 +48,7 @@
                         <button type="button" class="format-tag" data-type="formula" aria-pressed="false">Molecular Formula</button>
                         <button type="button" class="format-tag" data-type="pubchem_id" aria-pressed="false">PubChem CID</button>
                         <button type="button" class="format-tag" data-type="hmdb" aria-pressed="false">HMDB ID</button>
+                        <button type="button" class="format-tag" data-type="chebi" aria-pressed="false">ChEBI ID</button>
                         <button type="button" class="format-tag" data-type="cas" aria-pressed="false">CAS ID</button>
                         <button type="button" class="format-tag format-tag-reset" id="format-tag-reset" title="Query all types again" inert>&times; Reset</button>
                     </div>
@@ -105,6 +106,7 @@
                                     <option value="pubchem_id">PubChem CID</option>
                                     <option value="cas">CAS ID</option>
                                     <option value="hmdb">HMDB ID</option>
+                                    <option value="chebi">ChEBI ID</option>
                                 </select>
                             </div>
                             <div class="settings-row" style="margin-top: 0.75rem;">
@@ -169,6 +171,7 @@
                                 <label class="field-option"><input type="checkbox" data-field="structure" checked>Structure</label>
                                 <label class="field-option"><input type="checkbox" data-field="cas_ids" checked>CAS IDs</label>
                                 <label class="field-option"><input type="checkbox" data-field="hmdb_ids" checked>HMDB IDs</label>
+                                <label class="field-option"><input type="checkbox" data-field="chebi_ids" checked>ChEBI IDs</label>
                                 <label class="field-option"><input type="checkbox" data-field="compound_name" checked>Compound Name</label>
                                 <label class="field-option"><input type="checkbox" data-field="molecular_formula" checked>Mol. Formula</label>
                                 <label class="field-option"><input type="checkbox" data-field="exact_mass" checked>Exact Mass</label>

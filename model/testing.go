@@ -106,6 +106,13 @@ func populateDB(db *sql.DB, reader *csv.Reader) error {
 	}
 	defer hmdbStmt.Close()
 
+	chebiStmt, err := tx.Prepare(InsertChEBISQL)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("failed to prepare ChEBI insert: %w", err)
+	}
+	defer chebiStmt.Close()
+
 	for {
 		line, err := reader.Read()
 		if err == io.EOF {
@@ -155,6 +162,12 @@ func populateDB(db *sql.DB, reader *csv.Reader) error {
 			if _, err := hmdbStmt.Exec(id, line[0]); err != nil {
 				tx.Rollback()
 				return fmt.Errorf("failed to insert HMDB ID: %w", err)
+			}
+		}
+		for _, n := range synonyms.SplitChEBI(line[12]) {
+			if _, err := chebiStmt.Exec(n, line[0]); err != nil {
+				tx.Rollback()
+				return fmt.Errorf("failed to insert ChEBI ID: %w", err)
 			}
 		}
 	}

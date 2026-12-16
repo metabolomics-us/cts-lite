@@ -13,11 +13,11 @@ import urllib.parse
 import urllib.request
 
 parser = argparse.ArgumentParser(description="Match chemical identifiers with CTS-Lite")
-parser.add_argument("queries", nargs="+", help="names, InChIKeys, InChI, SMILES, formulas, CIDs, CAS or HMDB IDs")
+parser.add_argument("queries", nargs="+", help="names, InChIKeys, InChI, SMILES, formulas, CIDs, CAS, HMDB or ChEBI IDs")
 parser.add_argument("--all-matches", action="store_true", help="return every match, not only the top hit")
 parser.add_argument("--no-first-block", action="store_true", help="disable InChIKey first block matches")
 parser.add_argument("--classyfire", action="store_true", help="add ClassyFire classification")
-parser.add_argument("--query-type", help="force a query type: name, smiles, inchikey, inchi, formula, pubchem_id, hmdb or cas")
+parser.add_argument("--query-type", help="force a query type: name, smiles, inchikey, inchi, formula, pubchem_id, hmdb, chebi or cas")
 parser.add_argument("--url", default="https://cts-lite.metabolomics.us", help="CTS-Lite server")
 args = parser.parse_args()
 

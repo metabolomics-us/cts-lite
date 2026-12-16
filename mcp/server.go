@@ -56,7 +56,7 @@ var DefaultRateLimit = RateLimitOptions{Rate: 2, Burst: 20}
 
 // identifierTypes are the identifier and structure types the dataset matches,
 // as accepted by the query_type parameter
-var identifierTypes = []string{"name", "pubchem_cid", "inchikey", "inchi", "smiles", "formula", "cas", "hmdb"}
+var identifierTypes = []string{"name", "pubchem_cid", "inchikey", "inchi", "smiles", "formula", "cas", "hmdb", "chebi"}
 
 // toFields maps each convert target type to the compound field carrying it
 var toFields = map[string]string{
@@ -68,6 +68,7 @@ var toFields = map[string]string{
 	"formula":     "molecular_formula",
 	"cas":         "cas_ids",
 	"hmdb":        "hmdb_ids",
+	"chebi":       "chebi_ids",
 }
 
 // NewHandler returns the HTTP handler for the /mcp endpoint: CORS, per-IP
@@ -81,7 +82,7 @@ func NewHandler(index *model.PubChemIndex, opts Options) http.Handler {
 		"cts-lite",
 		opts.Version,
 		mcpserver.WithToolCapabilities(false),
-		mcpserver.WithInstructions("CTS-Lite translates chemical identifiers (names, InChI, InChIKey, SMILES, formulas, PubChem CIDs, HMDB IDs, CAS IDs) against a local PubChem-derived database. Use convert for a single identifier and convert_batch for a list. Results carry match_level, which distinguishes exact local matches from first-block and PubChem Live fallback hits."),
+		mcpserver.WithInstructions("CTS-Lite translates chemical identifiers (names, InChI, InChIKey, SMILES, formulas, PubChem CIDs, HMDB IDs, ChEBI IDs, CAS IDs) against a local PubChem-derived database. Use convert for a single identifier and convert_batch for a list. Results carry match_level, which distinguishes exact local matches from first-block and PubChem Live fallback hits."),
 	)
 
 	tools := &tools{index: index, opts: opts}
@@ -424,9 +425,9 @@ func convertToolOptions() []mcpgo.ToolOption {
 
 func convertTool() mcpgo.Tool {
 	opts := append(convertToolOptions(),
-		mcpgo.WithDescription("Translate one chemical identifier (name, InChI, InChIKey, SMILES, formula, PubChem CID, HMDB ID or CAS ID) to its other identifiers and properties."+matchQualityNote),
+		mcpgo.WithDescription("Translate one chemical identifier (name, InChI, InChIKey, SMILES, formula, PubChem CID, HMDB ID, ChEBI ID or CAS ID) to its other identifiers and properties."+matchQualityNote),
 		mcpgo.WithString("identifier",
-			mcpgo.Description("The identifier to translate: a compound name, InChI, InChIKey, SMILES, molecular formula, PubChem CID, HMDB ID or CAS ID"),
+			mcpgo.Description("The identifier to translate: a compound name, InChI, InChIKey, SMILES, molecular formula, PubChem CID, HMDB ID, ChEBI ID or CAS ID"),
 			mcpgo.Required(),
 		),
 	)
@@ -549,7 +550,7 @@ func (t *tools) serviceInfo(_ context.Context, _ mcpgo.CallToolRequest) (*mcpgo.
 	info := map[string]any{
 		"name":        "cts-lite",
 		"version":     t.opts.Version,
-		"description": "CTS-Lite is a lightweight Chemical Translation Service from the UC Davis Fiehn Lab. It translates compound names, InChIs, InChIKeys, SMILES, molecular formulas, PubChem CIDs, HMDB IDs and CAS IDs against a local PubChem-derived database, with an optional ClassyFire chemical classification and a live PubChem fallback for compounds the local database misses.",
+		"description": "CTS-Lite is a lightweight Chemical Translation Service from the UC Davis Fiehn Lab. It translates compound names, InChIs, InChIKeys, SMILES, molecular formulas, PubChem CIDs, HMDB IDs, ChEBI IDs and CAS IDs against a local PubChem-derived database, with an optional ClassyFire chemical classification and a live PubChem fallback for compounds the local database misses.",
 		"dataset": map[string]any{
 			"source":   "PubChem (curated subset)",
 			"engine":   "local SQLite, no per-query network dependency except the optional live PubChem fallback",

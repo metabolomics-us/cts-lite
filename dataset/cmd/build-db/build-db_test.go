@@ -9,9 +9,9 @@ import (
 	"testing"
 )
 
-const testCSVContent = `Identifier,Literature_Count,Patent_Count,AnnotationTypeCount,MolecularFormula,SMILES,InChI,InChIKey,ExactMass,CompoundName,Synonyms,HMDB
-1,10,2,6,H2O,O,InChI=1S/H2O/h1H2,MYFAKEINCHIKEY-ISRIGHTHER-E,100,Water,water|oxidane|7732-18-5|UNII-059QF0KO0R|dihydrogen oxide,HMDB0002111|HMDB0062587
-2,18,7,8,CH4,C,InChI=1S/CH4/h1H4,MYFAKEINCHIKEY-ANOTHERONE-E,99,Methane,methane|74-82-8|marsh gas,
+const testCSVContent = `Identifier,Literature_Count,Patent_Count,AnnotationTypeCount,MolecularFormula,SMILES,InChI,InChIKey,ExactMass,CompoundName,Synonyms,HMDB,ChEBI
+1,10,2,6,H2O,O,InChI=1S/H2O/h1H2,MYFAKEINCHIKEY-ISRIGHTHER-E,100,Water,water|oxidane|7732-18-5|UNII-059QF0KO0R|dihydrogen oxide,HMDB0002111|HMDB0062587,CHEBI:15377
+2,18,7,8,CH4,C,InChI=1S/CH4/h1H4,MYFAKEINCHIKEY-ANOTHERONE-E,99,Methane,methane|74-82-8|marsh gas,,
 `
 
 // writeTempCSV writes testCSVContent to a temp file and returns its path.
@@ -118,17 +118,17 @@ func TestBulkInsert(t *testing.T) {
 		t.Errorf("expected 2 rows inserted, got %d", count)
 	}
 
-	var names, cas, hmdb int
-	if err := db.QueryRow("SELECT (SELECT COUNT(*) FROM names), (SELECT COUNT(*) FROM cas), (SELECT COUNT(*) FROM hmdb)").Scan(&names, &cas, &hmdb); err != nil {
+	var names, cas, hmdb, chebi int
+	if err := db.QueryRow("SELECT (SELECT COUNT(*) FROM names), (SELECT COUNT(*) FROM cas), (SELECT COUNT(*) FROM hmdb), (SELECT COUNT(*) FROM chebi)").Scan(&names, &cas, &hmdb, &chebi); err != nil {
 		t.Fatalf("failed to count names: %v", err)
 	}
-	if names != 5 || cas != 2 || hmdb != 2 {
-		t.Errorf("expected 5 names, 2 CAS IDs and 2 HMDB IDs, got %d, %d and %d", names, cas, hmdb)
+	if names != 5 || cas != 2 || hmdb != 2 || chebi != 1 {
+		t.Errorf("expected 5 names, 2 CAS IDs, 2 HMDB IDs and 1 ChEBI ID, got %d, %d, %d and %d", names, cas, hmdb, chebi)
 	}
 }
 
-// TestBulkInsert_MissingHMDBColumn: a dataset from before the HMDB column fails loudly
-func TestBulkInsert_MissingHMDBColumn(t *testing.T) {
+// TestBulkInsert_MissingChEBIColumn: a dataset from before the ChEBI column fails loudly
+func TestBulkInsert_MissingChEBIColumn(t *testing.T) {
 	db, err := sql.Open("sqlite", "file::memory:?cache=shared&_busy_timeout=5000")
 	if err != nil {
 		t.Fatalf("failed to open in-memory DB: %v", err)
@@ -140,9 +140,9 @@ func TestBulkInsert_MissingHMDBColumn(t *testing.T) {
 		t.Fatalf("failed to create table: %v", err)
 	}
 
-	row := "1,10,2,6,H2O,O,InChI=1S/H2O/h1H2,MYFAKEINCHIKEY-ISRIGHTHER-E,100,Water,water\n"
+	row := "1,10,2,6,H2O,O,InChI=1S/H2O/h1H2,MYFAKEINCHIKEY-ISRIGHTHER-E,100,Water,water,HMDB0002111\n"
 	if _, err := bulkInsert(db, csv.NewReader(strings.NewReader(row)), batchSize); err == nil {
-		t.Error("expected error for an 11-column row, got nil")
+		t.Error("expected error for a 12-column row, got nil")
 	}
 }
 

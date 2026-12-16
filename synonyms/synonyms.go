@@ -22,6 +22,10 @@ var casPattern = regexp.MustCompile(`^(\d{2,7})-(\d{2})-(\d)$`)
 // The prefix alone matches too, so "HMDB:" reads as an invalid HMDB ID 
 var hmdbPattern = regexp.MustCompile(`(?i)^HMDB[-_:]?(\d*)$`)
 
+// A ChEBI ID, like CHEBI:27732, chebi_27732 or CHEBI27732.
+var chebiPattern = regexp.MustCompile(`(?i)^CHEBI[-_:]?(\d*)$`)
+const maxChEBIDigits = 9
+
 // Database and registry IDs that are never names. The first match drops the synonym
 var junkRules = []struct {
 	name    string
@@ -31,7 +35,8 @@ var junkRules = []struct {
 	{"unii", regexp.MustCompile(`^(UNII-)?[A-Z0-9]{10}$`)},
 	{"solution_product", regexp.MustCompile(`(?i)\b(ug|µg|mg|ng|ig)/m?l\b|\bsolution in\b|\bin (acetonitrile|isooctane|methanol|hexane|cyclohexane|toluene|dichloromethane|acetone|nonane)\b`)},
 	{"dsstox", regexp.MustCompile(`^DTX[SC]ID\d+$`)},
-	// Keep ChEBI IDs so they can be queried like names/synonyms
+	// ChEBI IDs come from the chebi table instead
+	{"chebi", regexp.MustCompile(`(?i)^CHEBI[-_: ]*\d`)},
 	{"chembl", regexp.MustCompile(`(?i)^(CHEMBL|SCHEMBL)[: ]?\d+$`)},
 	{"registry_prefixed", regexp.MustCompile(`(?i)^(NSC|HSDB|CCRIS|BRN|AI3|RTECS|EPA PESTICIDE CHEMICAL CODE|CAS|FEMA( NO\.?)?|RefChem|Caswell No\.?|UN|DEA No\.?|KBio\w*|Prestwick\w*|SPECTRUM|SPBio\w*|BSPBio\w*|NCI\w*|Tox21|NCGC|BIDD|BDBM|HMDB|LMFA|KEGG|ZINC|AKOS|MFCD|STK|SY|CS|HY|AC|AS|BCP|BBL|DB|EN300|Q|SR|MLS|SMR|CBiol|Pharmakon\w*|IDI1|NINDS|DivK1c|SDCCGMLS|Lopac\w*|BRD|GTPL|s|AB|AM|AN|AKOS|FT|LS|MCULE|NS|BS|TRA|PS|SB|C|D|CCG|EBC|ALBB|DA|DS|BP|FS|VS|HS|J|GLXC|A1|TS|TYD|GEO|W|KS|WS|TCL|JS)[-_: .]*[A-Z]?\d[\d-_.]*[A-Z]?$`)},
 	{"beilstein_ref", regexp.MustCompile(`(?i)beilstein handbook reference|^\d-\d{2}-\d{2}-\d{5}`)},
@@ -222,6 +227,39 @@ func SplitHMDB(field string) []string {
 		if id, ok := NormalizeHMDB(strings.TrimSpace(s)); ok && !seen[id] {
 			seen[id] = true
 			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func IsChEBIShaped(s string) bool {
+	return chebiPattern.MatchString(s)
+}
+
+// ChEBINumber returns the number of a ChEBI ID, like 27732 for chebi:027732.
+// Zero, no digits or more than maxChEBIDigits is not a ChEBI ID
+func ChEBINumber(s string) (int, bool) {
+	m := chebiPattern.FindStringSubmatch(s)
+	if m == nil || len(m[1]) == 0 || len(m[1]) > maxChEBIDigits {
+		return 0, false
+	}
+	n, _ := strconv.Atoi(m[1])
+	return n, n > 0
+}
+
+// FormatChEBI writes a ChEBI number the way ChEBI does, like CHEBI:27732
+func FormatChEBI(n int) string {
+	return "CHEBI:" + strconv.Itoa(n)
+}
+
+// SplitChEBI returns the unique ChEBI numbers in a dataset's "|" separated ChEBI column
+func SplitChEBI(field string) []int {
+	var ids []int
+	seen := map[int]bool{}
+	for _, s := range strings.Split(field, "|") {
+		if n, ok := ChEBINumber(strings.TrimSpace(s)); ok && !seen[n] {
+			seen[n] = true
+			ids = append(ids, n)
 		}
 	}
 	return ids

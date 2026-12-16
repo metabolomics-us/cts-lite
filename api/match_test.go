@@ -298,6 +298,20 @@ func TestMatchHMDB(t *testing.T) {
 	}
 }
 
+func TestMatchChEBI(t *testing.T) {
+	var res model.SingleResult
+	matchChEBI(mockIndex, "chebi:015377", &res, false)
+	if !res.MatchFound || res.MatchLevel != "Exact ChEBI" || res.Matches[0].Identifier != "1" || res.ConvertedQuery != "CHEBI:15377" {
+		t.Errorf("expected water read as CHEBI:15377, got %+v", res)
+	}
+
+	var miss model.SingleResult
+	matchChEBI(mockIndex, "CHEBI:1", &miss, false)
+	if miss.MatchFound || miss.ErrMsg != "No compound found" || miss.ConvertedQuery != "" {
+		t.Errorf("expected a plain miss, got %+v", miss)
+	}
+}
+
 // Lookups that have no query shape reaching them through Match on a closed DB
 func TestMatchDirectErrorPaths(t *testing.T) {
 	closed, err := model.LoadCSVToMemory("../dataset/test_datasets/unittest_data.csv")

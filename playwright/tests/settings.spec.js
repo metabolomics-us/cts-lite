@@ -159,7 +159,7 @@ test('forced query type grays out every other format tag', async ({ page }) => {
 
   await page.locator('#settings-toggle').click();
   await page.locator('#query-type-select').selectOption('smiles');
-  await expect(muted).toHaveCount(7);
+  await expect(muted).toHaveCount(8);
   await expect(page.locator('.format-tag[data-type="smiles"]')).not.toHaveClass(/muted/);
 
   await page.locator('#query-type-select').selectOption('auto');
@@ -173,7 +173,7 @@ test('clicking a format tag forces its type', async ({ page }) => {
   await smiles.click();
   await expect(select).toHaveValue('smiles');
   await expect(smiles).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.format-tag.muted')).toHaveCount(7);
+  await expect(page.locator('.format-tag.muted')).toHaveCount(8);
   // The textarea's label must not take focus from the tag
   await expect(page.locator('#query-input')).not.toBeFocused();
 

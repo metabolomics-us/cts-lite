@@ -35,6 +35,7 @@ type Compound struct {
 	AnnotationTypeCount float32         `json:"annotation_type_count"`
 	CASIDs     []string        `json:"cas_ids,omitempty"`
 	HMDBIDs    []string        `json:"hmdb_ids,omitempty"`
+	ChEBIIDs   []string        `json:"chebi_ids,omitempty"`
 	ClassyFire *ClassyFireInfo `json:"classyfire,omitempty"`
 }
 
@@ -72,6 +73,8 @@ type PubChemIndex struct {
 	byCAS1        *sql.Stmt
 	byHMDB        *sql.Stmt
 	byHMDB1       *sql.Stmt
+	byChEBI       *sql.Stmt
+	byChEBI1      *sql.Stmt
 }
 
 const compoundCols = `identifier, inchikey, inchi, smiles, compound_name,
@@ -84,6 +87,7 @@ const orderByScore = ` ORDER BY ` + score + ` DESC`
 const selectByName = `SELECT ` + compoundCols + ` FROM names JOIN compounds USING (identifier) WHERE name_norm = ?`
 const selectByCAS = `SELECT ` + compoundCols + ` FROM cas JOIN compounds USING (identifier) WHERE cas = ?`
 const selectByHMDB = `SELECT ` + compoundCols + ` FROM hmdb JOIN compounds USING (identifier) WHERE hmdb_id = ?`
+const selectByChEBI = `SELECT ` + compoundCols + ` FROM chebi JOIN compounds USING (identifier) WHERE chebi_id = ?`
 
 // A name ranks by how prominent it is for each compound (0 is the title), then by score
 const orderByNameRank = ` ORDER BY rank, ` + score + ` DESC`
@@ -143,6 +147,8 @@ func newIndex(db *sql.DB) (*PubChemIndex, error) {
 		{&idx.byCAS1, selectByCAS + orderByScore + ` LIMIT 1`},
 		{&idx.byHMDB, selectByHMDB + orderByScore},
 		{&idx.byHMDB1, selectByHMDB + orderByScore + ` LIMIT 1`},
+		{&idx.byChEBI, selectByChEBI + orderByScore},
+		{&idx.byChEBI1, selectByChEBI + orderByScore + ` LIMIT 1`},
 	}
 
 	for _, s := range stmts {
@@ -187,6 +193,11 @@ CREATE TABLE IF NOT EXISTS hmdb (
 	hmdb_id    TEXT NOT NULL,
 	identifier TEXT NOT NULL,
 	PRIMARY KEY (hmdb_id, identifier)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS chebi (
+	chebi_id   INTEGER NOT NULL,
+	identifier TEXT NOT NULL,
+	PRIMARY KEY (chebi_id, identifier)
 ) WITHOUT ROWID`
 
 const CreateIndexSQL = `
@@ -197,13 +208,14 @@ CREATE INDEX IF NOT EXISTS idx_inchi       ON compounds(inchi);
 CREATE INDEX IF NOT EXISTS idx_smiles      ON compounds(smiles);
 CREATE INDEX IF NOT EXISTS idx_formula     ON compounds(molecular_formula);
 CREATE INDEX IF NOT EXISTS idx_cas_identifier  ON cas(identifier, rank);
-CREATE INDEX IF NOT EXISTS idx_hmdb_identifier ON hmdb(identifier)`
+CREATE INDEX IF NOT EXISTS idx_hmdb_identifier ON hmdb(identifier);
+CREATE INDEX IF NOT EXISTS idx_chebi_identifier ON chebi(identifier)`
 
 const InsertSQL = `INSERT INTO compounds
 	(identifier, inchikey, first_block, inchi, smiles, compound_name, molecular_formula, exact_mass, literature_count, patent_count, annotation_type_count)
 	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-// The names, cas, and hmdb tables are keyed on their lookup value
+// The names, cas, hmdb and chebi tables are keyed on their lookup value
 const InsertNameSQL = `INSERT OR IGNORE INTO names (name_norm, identifier, rank) VALUES (?, ?, ?)`
 
 // A CAS ID's rank is its position among the compound's CAS IDs in PubChem's synonym order
@@ -211,8 +223,11 @@ const InsertCASSQL = `INSERT OR IGNORE INTO cas (cas, identifier, rank) VALUES (
 
 const InsertHMDBSQL = `INSERT OR IGNORE INTO hmdb (hmdb_id, identifier) VALUES (?, ?)`
 
+// A ChEBI ID is stored as its number, so a compound's IDs sort numerically
+const InsertChEBISQL = `INSERT OR IGNORE INTO chebi (chebi_id, identifier) VALUES (?, ?)`
+
 // query executes a prepared statement and scans all result rows into Compound pointers
-func (idx *PubChemIndex) query(stmt *sql.Stmt, arg string) ([]*Compound, error) {
+func (idx *PubChemIndex) query(stmt *sql.Stmt, arg any) ([]*Compound, error) {
 	rows, err := stmt.Query(arg)
 	if err != nil {
 		return nil, fmt.Errorf("query failed: %w", err)
@@ -328,10 +343,18 @@ func (idx *PubChemIndex) QueryByHMDB(id string, topHitOnly bool) ([]*Compound, e
 	return idx.query(idx.byHMDB, id)
 }
 
+// QueryByChEBI takes the number of a ChEBI ID, see synonyms.ChEBINumber
+func (idx *PubChemIndex) QueryByChEBI(n int, topHitOnly bool) ([]*Compound, error) {
+	if topHitOnly {
+		return idx.query(idx.byChEBI1, n)
+	}
+	return idx.query(idx.byChEBI, n)
+}
+
 // externalIDChunk keeps each IN list well under SQLite's bound parameter limit
 const externalIDChunk = 500
 
-// AttachExternalIDs sets CASIDs and HMDBIDs on each compound
+// AttachExternalIDs sets CASIDs, HMDBIDs and ChEBIIDs on each compound
 func (idx *PubChemIndex) AttachExternalIDs(compounds []*Compound) error {
 	if len(compounds) == 0 {
 		return nil
@@ -339,7 +362,7 @@ func (idx *PubChemIndex) AttachExternalIDs(compounds []*Compound) error {
 	byCID := map[string][]*Compound{}
 	var cids []string
 	for _, c := range compounds {
-		c.CASIDs, c.HMDBIDs = nil, nil
+		c.CASIDs, c.HMDBIDs, c.ChEBIIDs = nil, nil, nil
 		if _, seen := byCID[c.Identifier]; !seen {
 			cids = append(cids, c.Identifier)
 		}
@@ -360,6 +383,11 @@ func (idx *PubChemIndex) AttachExternalIDs(compounds []*Compound) error {
 		}
 		if err := idx.collectIDs(`SELECT identifier, hmdb_id FROM hmdb WHERE identifier IN `+in+` ORDER BY identifier, hmdb_id`,
 			args, byCID, func(c *Compound, id string) { c.HMDBIDs = append(c.HMDBIDs, id) }); err != nil {
+			return err
+		}
+		// chebi_id is the bare number, written back as CHEBI:<number>
+		if err := idx.collectIDs(`SELECT identifier, chebi_id FROM chebi WHERE identifier IN `+in+` ORDER BY identifier, chebi_id`,
+			args, byCID, func(c *Compound, id string) { c.ChEBIIDs = append(c.ChEBIIDs, "CHEBI:"+id) }); err != nil {
 			return err
 		}
 	}

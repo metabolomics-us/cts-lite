@@ -84,7 +84,7 @@ func TestCSVFormatResponse(t *testing.T) {
 	expectedData := []string{
 		"O", "smiles", "", "true", "Exact SMILES", "",
 		"1", "MYFAKEINCHIKEY-ISRIGHTHER-E", "InChI=1S/H2O/h1H2", "O", "Water", "H2O", "100", "10", "2", "6",
-		"7732-18-5", "HMDB0002111;HMDB0062587",
+		"7732-18-5", "HMDB0002111;HMDB0062587", "CHEBI:15377;CHEBI:33813",
 	}
 	if diff := cmp.Diff(expectedData, records[1]); diff != "" {
 		t.Errorf("CSV data row mismatch (-want +got):\n%s", diff)
@@ -92,7 +92,7 @@ func TestCSVFormatResponse(t *testing.T) {
 }
 
 func TestCSVHeaderKeepsIDColumnsWithoutIDs(t *testing.T) {
-	// No match carries CAS or HMDB IDs, the columns must still be there with empty cells
+	// No match carries CAS, HMDB or ChEBI IDs, the columns must still be there with empty cells
 	results := []*model.SingleResult{{
 		Query: "C", QueryType: "smiles", MatchFound: true, MatchLevel: "Exact SMILES",
 		Matches: []*model.Compound{{Identifier: "2"}, {Identifier: "3"}},
@@ -110,8 +110,8 @@ func TestCSVHeaderKeepsIDColumnsWithoutIDs(t *testing.T) {
 		t.Errorf("CSV header mismatch (-want +got):\n%s", diff)
 	}
 	for _, row := range records[1:] {
-		if got := row[len(row)-2:]; got[0] != "" || got[1] != "" {
-			t.Errorf("expected empty cas_ids and hmdb_ids, got %q", got)
+		if got := row[len(row)-3:]; got[0] != "" || got[1] != "" || got[2] != "" {
+			t.Errorf("expected empty cas_ids, hmdb_ids and chebi_ids, got %q", got)
 		}
 	}
 }

@@ -197,6 +197,30 @@ func matchHMDB(index *model.PubChemIndex, query string, result *model.SingleResu
 	result.Matches = compounds
 }
 
+// matchChEBI looks the ID up by its number (i.e. chebi:027732 finds CHEBI:27732)
+func matchChEBI(index *model.PubChemIndex, query string, result *model.SingleResult, topHitOnly bool) {
+	n, _ := synonyms.ChEBINumber(query)
+	compounds, err := index.QueryByChEBI(n, topHitOnly)
+	if err != nil {
+		log.Printf("Error querying by ChEBI ID: %v", err)
+		result.MatchFound = false
+		result.ErrMsg = "Internal server error"
+		return
+	}
+	// The written-out ID shows what a lowercase or zero-padded query was read as
+	if id := synonyms.FormatChEBI(n); id != query {
+		result.ConvertedQuery = id
+	}
+	if len(compounds) == 0 {
+		result.MatchFound = false
+		result.ErrMsg = "No compound found"
+		return
+	}
+	result.MatchFound = true
+	result.MatchLevel = "Exact ChEBI"
+	result.Matches = compounds
+}
+
 // nameFallbackTypes are the query types that try a name lookup once their own lookup missed
 var nameFallbackTypes = map[string]bool{
 	"smiles": true, "formula": true, "smiles_or_formula": true, "name": true,
@@ -237,6 +261,7 @@ var forcedQueryTypes = map[string]struct {
 	"formula":    {"molecular formula", map[string]bool{"formula": true, "smiles_or_formula": true}},
 	"cas":        {"CAS ID", map[string]bool{"cas": true}},
 	"hmdb":       {"HMDB ID", map[string]bool{"hmdb": true}},
+	"chebi":      {"ChEBI ID", map[string]bool{"chebi": true}},
 	"name":       {"name", nil}, // name could look like any type
 }
 
@@ -246,12 +271,14 @@ var malformedQueryErrors = map[string]string{
 	"bad_inchikey":   "Malformed InChIKey, see documentation",
 	"bad_cas":        "Malformed CAS ID, see documentation",
 	"bad_hmdb":       "Malformed HMDB ID, see documentation",
+	"bad_chebi":      "Malformed ChEBI ID, see documentation",
 }
 
 // notNameTypes can never be stored as names (for parsing purposes)
 var notNameTypes = map[string]bool{
 	"pubchem_id": true, "bad_pubchem_id": true, "inchi": true, "bad_inchi": true,
 	"inchikey": true, "bad_inchikey": true, "cas": true, "bad_cas": true, "hmdb": true, "bad_hmdb": true,
+	"chebi": true, "bad_chebi": true,
 }
 
 // matchForced runs only the lookup of the forced query type, unless the type is incompatible
@@ -290,6 +317,8 @@ func matchForced(index *model.PubChemIndex, query string, result *model.SingleRe
 		matchCAS(index, query, result, topHitOnly)
 	case "hmdb":
 		matchHMDB(index, query, result, topHitOnly)
+	case "chebi":
+		matchChEBI(index, query, result, topHitOnly)
 	case "name":
 		// A name miss leaves the result untouched, so it needs its own error
 		matchName(index, query, result, topHitOnly)

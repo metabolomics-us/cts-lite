@@ -27,6 +27,7 @@ const COMPOUND_FIELDS = [
   { key: "annotation_type_count", column: "annotation_type_count" },
   { key: "cas_ids", column: "cas_ids" },
   { key: "hmdb_ids", column: "hmdb_ids" },
+  { key: "chebi_ids", column: "chebi_ids" },
 ];
 
 // Fields shown on the cards only, never downloaded. structure is the PubChem 2D image
@@ -46,6 +47,7 @@ const EXAMPLE_QUERIES = [
   "gly pro",
   "50-78-2",
   "HMDB0000001",
+  "CHEBI:27732",
   "170000000",
   "AAAAAAAAAAAAAA-UHFFFAOYSA-N",
 ];
@@ -884,6 +886,7 @@ function displayResults(data, outputElement) {
               ${shown("smiles") ? `<div class="match-field"><label>SMILES:</label><span class="monospace small-text">${escapeHtml(match.smiles)}</span></div>` : ""}
               ${shown("cas_ids") ? `<div class="match-field"><label>CAS IDs:</label>${match.cas_ids?.length ? `<div class="monospace id-list">${idListHtml(match.cas_ids)}</div>` : `<span class="monospace id-none">None found</span>`}</div>` : ""}
               ${shown("hmdb_ids") ? `<div class="match-field"><label>HMDB IDs:</label>${match.hmdb_ids?.length ? `<div class="monospace id-list">${idListHtml(match.hmdb_ids)}</div>` : `<span class="monospace id-none">None found</span>`}</div>` : ""}
+              ${shown("chebi_ids") ? `<div class="match-field"><label>ChEBI IDs:</label>${match.chebi_ids?.length ? `<div class="monospace id-list">${idListHtml(match.chebi_ids)}</div>` : `<span class="monospace id-none">None found</span>`}</div>` : ""}
               ${shown("compound_name") ? `<div class="match-field"><label>Compound Name:</label><span class="monospace small-text">${escapeHtml(match.compound_name)}</span></div>` : ""}
               ${shown("molecular_formula") ? `<div class="match-field"><label>Mol. Formula:</label><span class="monospace">${escapeHtml(match.molecular_formula)}</span></div>` : ""}
               ${shown("exact_mass") ? `<div class="match-field"><label>Exact Mass:</label><span class="monospace">${match.exact_mass}</span></div>` : ""}
@@ -913,6 +916,8 @@ function displayResults(data, outputElement) {
     const isNameVariant = result.query_type === "name" && result.converted_query;
     // An HMDB ID is padded to 7 digits and uppercased, still an exact match, so only the bubble shows it
     const isHMDBRewrite = result.query_type === "hmdb" && result.converted_query;
+    // A ChEBI ID is uppercased and loses any leading zeros, shown the same way
+    const isChEBIRewrite = result.query_type === "chebi" && result.converted_query;
     const transId = `trans-${queryIndex}`;
     const expandable = (title, label) => `<div class="query-type-expandable-wrapper" title="${title}"><button type="button" class="query-type-expandable-btn" aria-expanded="false" aria-controls="${transId}" tabindex="-1">Type: ${formatQueryType(escapeHtml(result.query_type))}<span class="query-type-chevron" aria-hidden="true"><img src="assets/chevron-icon.svg" alt=""></span></button><div id="${transId}" class="query-type-conversion" hidden>${label}<br>${escapeHtml(result.converted_query)}</div></div>`;
 
@@ -922,7 +927,9 @@ function displayResults(data, outputElement) {
         ? expandable("Matched a rewritten spelling", "read as:")
         : isHMDBRewrite
           ? expandable("Normalized to 7 digits", "read as:")
-          : `<span class="query-type">Type: ${formatQueryType(escapeHtml(result.query_type))}</span>`;
+          : isChEBIRewrite
+            ? expandable("Normalized ChEBI ID", "read as:")
+            : `<span class="query-type">Type: ${formatQueryType(escapeHtml(result.query_type))}</span>`;
 
     const matchStatus = getMatchStatus(result);
 
@@ -950,7 +957,7 @@ function displayResults(data, outputElement) {
       resultDiv.classList.toggle("collapsed");
     });
 
-    // Toggles the list of CAS or HMDB IDs between "+N more" and "Show less"
+    // Toggles the list of CAS, HMDB or ChEBI IDs between "+N more" and "Show less"
     resultDiv.querySelectorAll(".id-more-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         const expanded = btn.getAttribute("aria-expanded") === "true";
@@ -983,7 +990,7 @@ function displayResults(data, outputElement) {
   watchStructures(pageStructures, outputElement.querySelectorAll(".structure-thumb"));
 }
 
-// How many CAS or HMDB IDs a match card shows before "+N more"
+// How many CAS, HMDB or ChEBI IDs a match card shows before "+N more"
 const ID_PREVIEW_COUNT = 3;
 
 // One ID per line, "+N more" toggle after ID_PREVIEW_COUNT
@@ -1341,6 +1348,8 @@ function formatQueryType(queryType) {
     case "bad_cas":           return "Malformed CAS ID";
     case "hmdb":              return "HMDB ID";
     case "bad_hmdb":          return "Malformed HMDB ID";
+    case "chebi":             return "ChEBI ID";
+    case "bad_chebi":         return "Malformed ChEBI ID";
     case "unidentified":      return "Unidentified";
     default:                  return queryType;
   }

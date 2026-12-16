@@ -57,6 +57,7 @@ func fakeWaterCompound() *model.Compound {
 		AnnotationTypeCount: 6,
 		CASIDs:              []string{"7732-18-5"},
 		HMDBIDs:             []string{"HMDB0002111", "HMDB0062587"},
+		ChEBIIDs:            []string{"CHEBI:15377", "CHEBI:33813"},
 	}
 }
 
@@ -92,6 +93,7 @@ func fakeMethaneCompound() *model.Compound {
 		AnnotationTypeCount: 8,
 		CASIDs:              []string{"74-82-8", "1333-74-0"},
 		HMDBIDs:             []string{"HMDB0002714"},
+		ChEBIIDs:            []string{"CHEBI:16183"},
 	}
 }
 

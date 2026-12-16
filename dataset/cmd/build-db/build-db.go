@@ -82,11 +82,11 @@ func run(csvPath, dbPath string) error {
 		return err
 	}
 	fmt.Printf("Inserted %d compounds in %.1f minutes\n", count, time.Since(start).Minutes())
-	var names, cas, hmdb int
-	if err := db.QueryRow("SELECT (SELECT COUNT(*) FROM names), (SELECT COUNT(*) FROM cas), (SELECT COUNT(*) FROM hmdb)").Scan(&names, &cas, &hmdb); err != nil {
+	var names, cas, hmdb, chebi int
+	if err := db.QueryRow("SELECT (SELECT COUNT(*) FROM names), (SELECT COUNT(*) FROM cas), (SELECT COUNT(*) FROM hmdb), (SELECT COUNT(*) FROM chebi)").Scan(&names, &cas, &hmdb, &chebi); err != nil {
 		return fmt.Errorf("failed to count names: %w", err)
 	}
-	fmt.Printf("Inserted %d names, %d CAS IDs and %d HMDB IDs\n", names, cas, hmdb)
+	fmt.Printf("Inserted %d names, %d CAS IDs, %d HMDB IDs and %d ChEBI IDs\n", names, cas, hmdb, chebi)
 
 	fmt.Println("Building indices...")
 	indexStart := time.Now()
@@ -130,9 +130,9 @@ func bulkInsert(db *sql.DB, reader *csv.Reader, batchSize int) (int, error) {
 			return 0, fmt.Errorf("failed to read CSV row: %w", err)
 		}
 
-		if len(line) != 12 {
+		if len(line) != 13 {
 			tx.Rollback()
-			return 0, fmt.Errorf("row %d has %d fields, expected 12", count+1, len(line))
+			return 0, fmt.Errorf("row %d has %d fields, expected 13", count+1, len(line))
 		}
 
 		// Skip lines without inchikeys
@@ -171,6 +171,11 @@ func bulkInsert(db *sql.DB, reader *csv.Reader, batchSize int) (int, error) {
 		if err := insertHMDB(stmts, line[0], line[11]); err != nil {
 			tx.Rollback()
 			return 0, fmt.Errorf("failed to insert HMDB IDs for row %d: %w", count+1, err)
+		}
+
+		if err := insertChEBI(stmts, line[0], line[12]); err != nil {
+			tx.Rollback()
+			return 0, fmt.Errorf("failed to insert ChEBI IDs for row %d: %w", count+1, err)
 		}
 
 		count++
@@ -215,7 +220,7 @@ func hasValidNumericFields(line []string) bool {
 
 // batchStmts are the inserts prepared in one batch transaction
 type batchStmts struct {
-	compound, name, cas, hmdb *sql.Stmt
+	compound, name, cas, hmdb, chebi *sql.Stmt
 }
 
 func (b *batchStmts) close() {
@@ -223,6 +228,7 @@ func (b *batchStmts) close() {
 	b.name.Close()
 	b.cas.Close()
 	b.hmdb.Close()
+	b.chebi.Close()
 }
 
 func beginBatch(db *sql.DB) (*sql.Tx, *batchStmts, error) {
@@ -239,6 +245,7 @@ func beginBatch(db *sql.DB) (*sql.Tx, *batchStmts, error) {
 		{&stmts.name, model.InsertNameSQL},
 		{&stmts.cas, model.InsertCASSQL},
 		{&stmts.hmdb, model.InsertHMDBSQL},
+		{&stmts.chebi, model.InsertChEBISQL},
 	} {
 		stmt, err := tx.Prepare(s.query)
 		if err != nil {
@@ -271,6 +278,16 @@ func insertNames(stmts *batchStmts, identifier, title, synonymField string) erro
 func insertHMDB(stmts *batchStmts, identifier, hmdbField string) error {
 	for _, id := range synonyms.SplitHMDB(hmdbField) {
 		if _, err := stmts.hmdb.Exec(id, identifier); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// insertChEBI writes the compound's ChEBI IDs from the dataset's ChEBI column
+func insertChEBI(stmts *batchStmts, identifier, chebiField string) error {
+	for _, n := range synonyms.SplitChEBI(chebiField) {
+		if _, err := stmts.chebi.Exec(n, identifier); err != nil {
 			return err
 		}
 	}

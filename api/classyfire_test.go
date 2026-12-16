@@ -1487,20 +1487,20 @@ func TestClassyFireCSVHeader(t *testing.T) {
 		"classyfire_error",
 	}
 	header := records[0]
-	if len(header) != 25 {
-		t.Fatalf("expected 25 CSV columns with classyfire enabled, got %d", len(header))
+	if len(header) != 26 {
+		t.Fatalf("expected 26 CSV columns with classyfire enabled, got %d", len(header))
 	}
 	for i, want := range wantSuffix {
-		got := header[18+i]
+		got := header[19+i]
 		if got != want {
-			t.Errorf("header[%d]: want %q, got %q", 18+i, want, got)
+			t.Errorf("header[%d]: want %q, got %q", 19+i, want, got)
 		}
 	}
 
 	// Data row must contain ClassyFire values
 	row := records[1]
-	if row[18] != "Organic compounds" {
-		t.Errorf("classyfire_kingdom: want %q, got %q", "Organic compounds", row[18])
+	if row[19] != "Organic compounds" {
+		t.Errorf("classyfire_kingdom: want %q, got %q", "Organic compounds", row[19])
 	}
 }
 
@@ -1515,8 +1515,8 @@ func TestClassyFireCSVNoExtraColumnsWhenDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to parse CSV: %v", err)
 	}
-	if len(records[0]) != 18 {
-		t.Errorf("expected 18 columns without classyfire, got %d", len(records[0]))
+	if len(records[0]) != 19 {
+		t.Errorf("expected 19 columns without classyfire, got %d", len(records[0]))
 	}
 }
 
@@ -1570,13 +1570,13 @@ func TestClassyFireCSVNoMatchRowHasEmptyColumns(t *testing.T) {
 		t.Fatalf("expected header + no-match row, got %d rows", len(records))
 	}
 	row := records[1]
-	if len(row) != 25 {
-		t.Fatalf("expected 25 columns on the no-match row, got %d", len(row))
+	if len(row) != 26 {
+		t.Fatalf("expected 26 columns on the no-match row, got %d", len(row))
 	}
 	if row[3] != "false" {
 		t.Errorf("expected found_match=false, got %q", row[3])
 	}
-	for i := 18; i < 25; i++ {
+	for i := 19; i < 26; i++ {
 		if row[i] != "" {
 			t.Errorf("classyfire column %d should be empty on a no-match, got %q", i, row[i])
 		}
