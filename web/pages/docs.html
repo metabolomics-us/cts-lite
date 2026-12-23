@@ -102,7 +102,7 @@
                 </p>
 
                 <div class="doc-note">
-                    <strong>Note:</strong> There is a limit of 100,000 entries per request. With ClassyFire enabled, the limit is reduced to 1,000 entries. Very large queries may take some time to process. Please be patient while the server handles your request.
+                    <strong>Note:</strong> There is a limit of 100,000 entries per request. With ClassyFire enabled, the limit is reduced to 5,000 entries. Very large queries may take some time to process. Please be patient while the server handles your request.
                 </div>
             </section>
 
@@ -300,11 +300,11 @@
                 </div>
                 <p>
                     CTS-Lite can optionally provide chemical taxonomy classifications from
-                    <a href="https://cfb.metabolomics.us/" target="_blank">ClassyFire</a>, developed by the
-                    <a href="http://www.wishartlab.com/" target="_blank">Wishart Research Group</a>. Requests with ClassyFire enabled are <strong>limited to 1,000 entries</strong>.
+                    <a href="https://doi.org/10.1186/s13321-016-0174-y" target="_blank">ClassyFire</a>, developed by the
+                    <a href="http://www.wishartlab.com/" target="_blank">Wishart Research Group</a>. ClassyFire runs alongside CTS-Lite on the same server, classifying each match from its SMILES. Requests with ClassyFire enabled are <strong>limited to 5,000 entries</strong>.
                 </p>
                 <p>
-                ClassyFire is <strong>disabled by default</strong> due to the additional network latency it causes. Enable it from the settings panel, or via the API with the <code class="inline-code">classyfire=true</code> parameter. The <code class="inline-code">stream=true</code> parameter is recommended for ClassyFire requests, to help avoid timeouts.
+                ClassyFire is <strong>disabled by default</strong> due to the additional processing time it takes. Enable it from the settings panel, or via the API with the <code class="inline-code">classyfire=true</code> parameter. The <code class="inline-code">stream=true</code> parameter is recommended for ClassyFire requests, to help avoid timeouts.
                 </p>
                 <p>
                     Each matched compound receives the following ClassyFire fields (some may be empty and therefore omitted):
@@ -318,16 +318,16 @@
                     <li><strong>Description:</strong> text description of the compound's chemical class</li>
                 </ul>
                 <p>
-                    If a compound is not found by ClassyFire, or if the ClassyFire service is unavailable, the
-                    reason is reported in an <code class="inline-code">error</code> field.
+                    If a compound cannot be classified, or if ClassyFire is unavailable, the reason is reported
+                    in an <code class="inline-code">error</code> field.
                 </p>
                 <p>
                     A single query can match many compounds (for example, a molecular formula with
                     <code class="inline-code">top_hit_only=false</code> may return hundreds of hits). To keep latency
-                    reasonable, only the <strong>top match of each identifier</strong> is classified.
+                    reasonable, only the <strong>top 5 matches of each identifier</strong> are classified.
                 </p>
                 <div class="doc-note">
-                    <strong>Note:</strong> ClassyFire adds significant network latency proportional to the number of unique matched compounds in your query.
+                    <strong>Note:</strong> ClassyFire adds time proportional to the number of unique matched compounds in your query.
                 </div>
             </section>
 
