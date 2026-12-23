@@ -467,17 +467,6 @@ button:disabled {
   color: #444444;
 }
 
-.cf-queue {
-  display: block;
-  margin-top: 0.25rem;
-  font-size: 0.85rem;
-  /* color: #444444; */
-}
-
-.cf-queue[hidden] {
-  display: none;
-}
-
 /* Shared loading spinner: download buttons (while streaming) and the ClassyFire "Queued" placeholder. */
 @keyframes spin {
   to { transform: rotate(360deg); }

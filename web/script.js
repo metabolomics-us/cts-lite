@@ -132,19 +132,6 @@ function hideCfProgress() {
   if (note) note.hidden = true;
 }
 
-// Show how many requests are sharing the ClassyFire queue
-function updateCfQueue(depth) {
-  const el = document.getElementById("cf-queue");
-  const others = depth - 1;
-  if (!el) return;
-  if (others >= 1) {
-    el.textContent = `Your request may take longer: ClassyFire is taking turns with ${others} other ${others === 1 ? "request" : "requests"}`;
-    el.hidden = false;
-  } else {
-    el.hidden = true;
-  }
-}
-
 function closeSettingsPanel() {
   document.getElementById("settings-panel").classList.remove("open");
   document.getElementById("settings-toggle").setAttribute("aria-expanded", "false");
@@ -478,11 +465,11 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    // ClassyFire is rate limited, max 1000 queries
-    if (document.getElementById("classyfire-enabled").checked && queryCount > 1000) {
+    // ClassyFire is slower than matching, max 5000 queries
+    if (document.getElementById("classyfire-enabled").checked && queryCount > 5000) {
       outputLabel.textContent = "Error";
       appliedSettingsLabel.style.display = "none";
-      output.innerHTML = `ClassyFire is enabled - please <strong>limit to 1,000 identifiers</strong> per submission (currently ${queryCount.toLocaleString()}).<br><br>Non-ClassyFire submissions may contain up to 100,000 identifiers.`;
+      output.innerHTML = `ClassyFire is enabled - please <strong>limit to 5,000 identifiers</strong> per submission (currently ${queryCount.toLocaleString()}).<br><br>Non-ClassyFire submissions may contain up to 100,000 identifiers.`;
       return;
     }
 
@@ -524,7 +511,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const slowTimer = setTimeout(() => {
       if (output.querySelector(".ellipsis-animate")) {
         const slowNote = classyfireEnabled
-          ? "<div class='doc-note'>You have <strong>ClassyFire</strong> classification enabled, which increases latency significantly. You can expect ~3s per query.</div>"
+          ? "<div class='doc-note'>You have <strong>ClassyFire</strong> classification enabled, which adds time to each match. Classes fill in as they are ready.</div>"
           : "<div class='doc-note'><strong>Sorry</strong>, this is taking longer than usual. Hold tight!</div>";
         output.innerHTML += slowNote;
       }
@@ -596,7 +583,6 @@ document.addEventListener("DOMContentLoaded", () => {
               allData.forEach(indexMatches);
               totalUnique = msg.unique || 0;
               refreshCfProgress();
-              updateCfQueue(msg.queue || 0);
             }
             renderPage();
             updateHeader();
@@ -616,7 +602,6 @@ document.addEventListener("DOMContentLoaded", () => {
           onClassifying: (msg) => {
             totalUnique = msg.unique || 0;
             refreshCfProgress();
-            updateCfQueue(msg.queue || 0);
           },
           onClassyfire: (msg) => {
             cfInfo.set(msg.inchikey, msg.info);
@@ -625,7 +610,6 @@ document.addEventListener("DOMContentLoaded", () => {
             inchikeyIndex.delete(msg.inchikey);
             classified++;
             refreshCfProgress();
-            updateCfQueue(msg.queue || 0);
             scheduleRender();
           },
           onDone: () => {
