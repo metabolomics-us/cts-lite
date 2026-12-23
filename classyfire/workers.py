@@ -25,9 +25,9 @@ RANK_FIELDS = ("kingdom", "superclass", "class", "subclass", "direct_parent", "d
 _ctx = multiprocessing.get_context("spawn")
 
 
-def empty_result(status, inchikey=""):
+def empty_result(status):
     """A result with no classification, only its status"""
-    result = {"status": status, "inchikey": inchikey}
+    result = {"status": status}
     for field in RANK_FIELDS:
         result[field] = ""
     return result
@@ -50,15 +50,14 @@ def _classify_one(smiles):
         # failure_status reads an empty dict as no_match, so it gets the all-NULL record
         # the batch classifier gives a rejected input
         status = failure_status(smiles, {"direct_parent": "NULL"})
-        return empty_result(status, Chem.MolToInchiKey(parsed) or "")
+        return empty_result(status)
 
     mol = prepare_molecule(smiles)
     classification = _CLASSIFIER.classify(mol)
     if classification is None or classification.direct_parent is None:
-        return empty_result("no_match", mol.inchikey or "")
+        return empty_result("no_match")
     return {
         "status": "classified",
-        "inchikey": mol.inchikey or "",
         "kingdom": classification.kingdom or "",
         "superclass": classification.super_class or "",
         "class": classification.class_name or "",

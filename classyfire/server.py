@@ -67,11 +67,7 @@ class Handler(BaseHTTPRequestHandler):
 
         started = time.monotonic()
         futures = [pool.submit(s) for s in smiles_list]
-        results = []
-        for future in futures:
-            result = future.result()
-            result["classyfire_version"] = pool.version
-            results.append(result)
+        results = [future.result() for future in futures]
         log.info("classified %d in %.2fs", len(results), time.monotonic() - started)
         self._json(HTTPStatus.OK, results)
 
