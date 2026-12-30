@@ -31,6 +31,13 @@ const test = base.test.extend({
     });
     await use(images);
   }, { auto: true }],
+  // The test server runs without the ClassyFire sidecar, so its status reads down and the toggle starts off.
+  // Specs that need it up route the status themselves, which takes precedence over this one
+  classyfireDown: [async ({ page }, use) => {
+    await page.route('**/classyfire/status', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ up: false }) }));
+    await use();
+  }, { auto: true }],
 });
 
 module.exports = { test, expect: base.expect };

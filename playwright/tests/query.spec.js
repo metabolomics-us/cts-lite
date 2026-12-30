@@ -34,6 +34,8 @@ test('more than 100,000 identifiers on one line is blocked client-side', async (
 
 // Short lines count once client-side, but lines of HMDB IDs split on the server
 test('lines splitting over 100,000 identifiers show the server error', async ({ page }) => {
+  // ClassyFire's 5,000 limit would catch it first, wait for the status check to turn it off
+  await expect(page.locator('#classyfire-enabled')).not.toBeChecked();
   await page.locator('#query-input').evaluate(
     (el, v) => { el.value = v; },
     Array.from({ length: 50001 }, () => 'HMDB1 HMDB2').join('\n')

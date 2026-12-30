@@ -1,8 +1,14 @@
 const { test, expect } = require('./fixtures');
 const fs = require('fs');
 
-async function submitAndWaitForResults(page, query) {
+// The status check turns ClassyFire off (no sidecar in tests), wait for it so downloads match the plain API
+async function gotoWithClassyFireOff(page) {
   await page.goto('/');
+  await expect(page.locator('#classyfire-enabled')).not.toBeChecked();
+}
+
+async function submitAndWaitForResults(page, query) {
+  await gotoWithClassyFireOff(page);
   await page.fill('#query-input', query);
   await page.click('button[type="submit"]');
   await expect(page.locator('.result-item').first()).toBeVisible();
@@ -59,7 +65,7 @@ const SETTINGS_CASES = [
 ];
 
 async function submitWithSettings(page, query, uiSetup) {
-  await page.goto('/');
+  await gotoWithClassyFireOff(page);
   await uiSetup(page);
   await page.fill('#query-input', query);
   await page.click('button[type="submit"]');

@@ -61,11 +61,9 @@ test.beforeEach(async ({ page }) => {
   await mockStatus(page, true);
 });
 
-// enableClassyFireAndSubmit opens settings, turns on ClassyFire and submits a query
-async function enableClassyFireAndSubmit(page, query = 'RYYVLZVUVIJVGH-UHFFFAOYSA-N') {
+// submitWithClassyFire submits a query with ClassyFire on, its default
+async function submitWithClassyFire(page, query = 'RYYVLZVUVIJVGH-UHFFFAOYSA-N') {
   await page.goto('/');
-  await page.locator('#settings-toggle').click();
-  await page.locator('label[aria-label="ClassyFire chemical classes"]').click();
   await page.fill('#query-input', query);
   await page.click('button[type="submit"]');
 }
@@ -78,7 +76,7 @@ test('classyfire service-down error is shown on the card', async ({ page }) => {
     { type: 'done' },
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   const card = page.locator('.result-item').first();
   await expect(card).toContainText('Error:');
@@ -97,7 +95,7 @@ test('matches beyond the top 5 show the capped warning', async ({ page }) => {
     { type: 'done' },
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   const card = page.locator('.result-item').first();
   await expect(card).toContainText('Skipped:');
@@ -112,7 +110,7 @@ test('queued spinner shows while a match is unclassified', async ({ page }) => {
     { type: 'done' },
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   const card = page.locator('.result-item').first();
   await expect(card.locator('.cf-queued')).toBeVisible();
@@ -127,7 +125,7 @@ test('downloads are disabled while classyfire is working', async ({ page }) => {
     // no `done` line: the run never signals completion
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('#download-buttons')).toBeVisible();
   await expect(page.locator('#download-buttons')).toHaveClass(/loading/);
@@ -142,7 +140,7 @@ test('downloads are re-enabled after classyfire finishes', async ({ page }) => {
     { type: 'done' },
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('#download-buttons')).not.toHaveClass(/loading/);
   await expect(page.locator('#download-toggle')).toBeEnabled();
@@ -160,7 +158,7 @@ test('progress bar counts unique inchikeys', async ({ page }) => {
     // no done: progress freezes at 1 / 3
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('#cf-progress')).toBeVisible();
   await expect(page.locator('.cf-progress-label')).toContainText('1 / 3');
@@ -177,7 +175,7 @@ test('progress total carries an asterisk while PubChem lookups are pending', asy
     // no pubchem line: the row stays pending
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('.cf-progress-label')).toHaveText('Classifying with ClassyFire: 1 / 2*');
   await expect(page.locator('.cf-progress-note')).toHaveText('* ClassyFire total may shrink');
@@ -194,7 +192,7 @@ test('progress total shrinks and drops the asterisk once PubChem lookups settle'
     // no done: the bar stays visible
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('.cf-progress-label')).toHaveText('Classifying with ClassyFire: 1 / 1');
   await expect(page.locator('#pcb-progress')).toBeHidden();
@@ -210,7 +208,7 @@ test('progress total is exact when every query matches locally', async ({ page }
     // no done: the bar stays visible
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('.cf-progress-label')).toHaveText('Classifying with ClassyFire: 1 / 3');
   await expect(page.locator('.cf-progress-label')).not.toContainText('*');
@@ -230,7 +228,7 @@ test('progress bar hides when no query matches locally or on PubChem', async ({ 
     // no done: only the bound reaching 0 hides the bar
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('#pcb-progress')).toBeHidden();
   await expect(page.locator('#cf-progress')).toBeHidden();
@@ -245,7 +243,7 @@ test('applied settings label notes ClassyFire', async ({ page }) => {
     { type: 'done' },
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('#applied-settings-label')).toContainText('ClassyFire');
 });
@@ -259,19 +257,22 @@ test('classyfire description is HTML-escaped', async ({ page }) => {
     { type: 'done' },
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   // The literal text is present (escaped) and no <img> element was injected from it
   await expect(page.locator('.result-item').first()).toContainText(xss);
   await expect(page.locator('.result-item img[onerror]')).toHaveCount(0);
 });
 
-// With ClassyFire off, the request is a normal JSON match with no ClassyFire UI
-test('classyfire is off by default', async ({ page }) => {
+// ClassyFire starts on. Turned off, the request is a normal JSON match with no ClassyFire UI
+test('classyfire is on by default and can be turned off', async ({ page }) => {
   await page.route('**/match*', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([result([match()])]) }));
 
   await page.goto('/');
+  await expect(page.locator('#classyfire-enabled')).toBeChecked();
+  await page.locator('#settings-toggle').click();
+  await page.locator('label[aria-label="ClassyFire chemical classes"]').click();
   await expect(page.locator('#classyfire-enabled')).not.toBeChecked();
   await page.fill('#query-input', 'RYYVLZVUVIJVGH-UHFFFAOYSA-N');
   await page.click('button[type="submit"]');
@@ -287,12 +288,11 @@ test('classyfire blocks more than 5,000 identifiers client-side', async ({ page 
   await page.route('**/match*', (route) => { requested = true; route.fulfill({ status: 200, body: '' }); });
 
   await page.goto('/');
-  await page.locator('#settings-toggle').click();
-  await page.locator('label[aria-label="ClassyFire chemical classes"]').click();
   await page.fill('#query-input', Array.from({ length: 5001 }, () => 'O').join(' '));
   await page.click('button[type="submit"]');
 
   await expect(page.locator('#output-text')).toContainText('limit to 5,000 identifiers');
+  await expect(page.locator('#output-text')).toContainText('Turn off ClassyFire in Settings');
   expect(requested).toBe(false);
 });
 
@@ -323,7 +323,7 @@ test('downloaded CSV and JSON match the API response', async ({ page }) => {
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FINAL) });
   });
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
   await expect(page.locator('#download-buttons')).not.toHaveClass(/loading/); // wait for done
 
   // Fetch the API responses from the page context (also intercepted by the route)
@@ -367,7 +367,7 @@ async function downloadWithHiddenFields(page, keys) {
     { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF },
     { type: 'done' },
   ));
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
   await expect(page.locator('#download-buttons')).not.toHaveClass(/loading/); // wait for done
 
   await page.locator('#fields-toggle').click();
@@ -424,9 +424,10 @@ test('toggle works normally when ClassyFire is up', async ({ page }) => {
 
   await expect(page.locator('#classyfire-enabled')).toBeEnabled();
   await expect(page.locator('#classyfire-row')).not.toHaveClass(/cf-disabled/);
+  await expect(page.locator('#classyfire-enabled')).toBeChecked();
 
   await page.locator(cfLabel).click();
-  await expect(page.locator('#classyfire-enabled')).toBeChecked();
+  await expect(page.locator('#classyfire-enabled')).not.toBeChecked();
   await expect(page.locator('#cf-down-modal')).toBeHidden();
 });
 
