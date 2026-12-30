@@ -54,7 +54,7 @@
                     </div>
                     <p id="input-label-sub">
                         <!-- &#10; is a newline -->
-                        <span title="• Spaces can also separate non-name entries: CCO H2O 2244&#10;• A name entry on a line stays whole: lactic acid&#10;• Use quotes for multiple names on one line: &quot;lactic acid&quot; &quot;malic acid&quot;&#10;• Up to 100,000 entries (1,000 with ClassyFire)" style="display: contents">
+                        <span title="• Spaces can also separate non-name entries: CCO H2O 2244&#10;• A name entry on a line stays whole: lactic acid&#10;• Use quotes for multiple names on one line: &quot;lactic acid&quot; &quot;malic acid&quot;&#10;• Up to 100,000 entries (5,000 with ClassyFire)" style="display: contents">
                             <img src="assets/info-icon.svg" alt="" width="14" height="14" style="vertical-align: -2px">
                             One entry per line
                         </span>
@@ -90,7 +90,7 @@
                             <div class="settings-row" style="margin-top: 0.75rem;" id="classyfire-row">
                                 <span>ClassyFire <a href="/docs#classyfire" target="_blank" aria-label="ClassyFire documentation" class="settings-help-link"><img src="assets/question-icon.svg" alt="" width="17" height="17" title="open docs"></a></span>
                                 <label class="toggle-label" aria-label="ClassyFire chemical classes">
-                                    <input type="checkbox" id="classyfire-enabled">
+                                    <input type="checkbox" checked id="classyfire-enabled">
                                     <span class="toggle-track"></span>
                                 </label>
                             </div>
@@ -130,14 +130,13 @@
                     <span class="inline-spinner"></span>
                     <span class="pcb-progress-label"></span>
                 </div>
-                <!-- ClassyFire progress bar and queue  -->
+                <!-- ClassyFire progress bar -->
                 <div id="cf-progress" hidden>
                     <div class="cf-progress-header">
                         <span class="cf-progress-label"></span>
                     </div>
                     <div class="cf-progress-track"><div class="cf-progress-fill"></div></div>
                     <span class="cf-progress-note" hidden>* ClassyFire total may shrink</span>
-                    <span id="cf-queue" class="cf-queue doc-note" hidden></span>
                 </div>
                 <div class="results-header">
                     <div class="results-title">
@@ -163,7 +162,7 @@
                                 <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/list-icon.svg#icon"/></svg>
                             </button>
                             <div class="settings-panel filter-panel" id="fields-panel" role="group" aria-label="Choose fields">
-                                <div class="filter-panel-heading">Show fields</div>
+                                <div class="filter-panel-heading">Show fields <span class="fields-heading-note">(affects downloads)</span></div>
                                 <label class="field-option"><input type="checkbox" data-field="identifier" checked>PubChem CID</label>
                                 <label class="field-option"><input type="checkbox" data-field="inchikey" checked>InChIKey</label>
                                 <label class="field-option"><input type="checkbox" data-field="inchi" checked>InChI</label>
@@ -178,6 +177,16 @@
                                 <label class="field-option"><input type="checkbox" data-field="literature_count" checked>Literature Count</label>
                                 <label class="field-option"><input type="checkbox" data-field="patent_count" checked>Patent Count</label>
                                 <label class="field-option"><input type="checkbox" data-field="annotation_type_count" checked>Anno. Type Count</label>
+                                <!-- Shown only for results requested with ClassyFire -->
+                                <div id="fields-classyfire" hidden>
+                                    <div class="filter-panel-heading fields-subheading">Chemical Classification</div>
+                                    <label class="field-option"><input type="checkbox" data-field="classyfire_kingdom" checked>Kingdom</label>
+                                    <label class="field-option"><input type="checkbox" data-field="classyfire_superclass" checked>Superclass</label>
+                                    <label class="field-option"><input type="checkbox" data-field="classyfire_class" checked>Class</label>
+                                    <label class="field-option"><input type="checkbox" data-field="classyfire_subclass" checked>Subclass</label>
+                                    <label class="field-option"><input type="checkbox" data-field="classyfire_direct_parent" checked>Direct Parent</label>
+                                    <label class="field-option"><input type="checkbox" data-field="classyfire_description" checked>Description</label>
+                                </div>
                                 <button type="button" class="filter-option field-bulk-btn" id="fields-select-toggle">Deselect all</button>
                             </div>
                         </div>
@@ -210,9 +219,9 @@
 
     <!-- Version stamp links to GitHub release notes and license -->
     <footer class="site-footer">
-        <a class="version-stamp" href="https://github.com/metabolomics-us/cts-lite/releases/tag/v2026.12.15" target="_blank" title="Release notes">
+        <a class="version-stamp" href="https://github.com/metabolomics-us/cts-lite/releases/tag/v2026.12.30" target="_blank" title="Release notes">
             <img src="assets/github-icon.svg" alt="" width="16" height="16">
-            v6.2.0
+            v6.3.0
         </a>
         <a class="license-link" href="https://github.com/metabolomics-us/cts-lite/blob/main/LICENSE" target="_blank">GPL-3.0 License</a>
     </footer>

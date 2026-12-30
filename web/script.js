@@ -37,6 +37,20 @@ const FIELD_KEYS = [...COMPOUND_FIELDS.map(f => f.key), ...DISPLAY_FIELDS];
 // ClassyFire keys, written as classyfire_<key> CSV columns
 const CLASSYFIRE_KEYS = ["kingdom", "superclass", "class", "subclass", "direct_parent", "description", "error"];
 
+// ClassyFire fields in the field menu, keyed by their CSV column. error has no checkbox, it shows while any of these does
+const CLASSYFIRE_FIELDS = CLASSYFIRE_KEYS.filter(k => k !== "error").map(k => "classyfire_" + k);
+
+// Field menu keys for the current results, the ClassyFire ones only when the request used it
+function menuFieldKeys() {
+  return classyfireRequested ? [...FIELD_KEYS, ...CLASSYFIRE_FIELDS] : FIELD_KEYS;
+}
+
+// ClassyFire keys not hidden by the field menu, error included while any field is shown
+function shownClassyfireKeys() {
+  const anyShown = CLASSYFIRE_FIELDS.some(f => !hiddenFields.has(f));
+  return CLASSYFIRE_KEYS.filter(k => k === "error" ? anyShown : !hiddenFields.has("classyfire_" + k));
+}
+
 // Queries used by the 'try an example' button
 const EXAMPLE_QUERIES = [
   "Caffeine",
@@ -130,19 +144,6 @@ function hideCfProgress() {
   if (wrap) wrap.hidden = true;
   const note = document.querySelector("#cf-progress .cf-progress-note");
   if (note) note.hidden = true;
-}
-
-// Show how many requests are sharing the ClassyFire queue
-function updateCfQueue(depth) {
-  const el = document.getElementById("cf-queue");
-  const others = depth - 1;
-  if (!el) return;
-  if (others >= 1) {
-    el.textContent = `Your request may take longer: ClassyFire is taking turns with ${others} other ${others === 1 ? "request" : "requests"}`;
-    el.hidden = false;
-  } else {
-    el.hidden = true;
-  }
 }
 
 function closeSettingsPanel() {
@@ -360,7 +361,8 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   // Selects every field while any is hidden, otherwise deselects them all
   document.getElementById("fields-select-toggle").addEventListener("click", () => {
-    setHiddenFields(hiddenFields.size > 0 ? new Set() : new Set(FIELD_KEYS));
+    const keys = menuFieldKeys();
+    setHiddenFields(keys.some(k => hiddenFields.has(k)) ? new Set() : new Set(keys));
   });
 
   // Download menu
@@ -478,11 +480,11 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    // ClassyFire is rate limited, max 1000 queries
-    if (document.getElementById("classyfire-enabled").checked && queryCount > 1000) {
+    // ClassyFire is slower than matching, max 5000 queries
+    if (document.getElementById("classyfire-enabled").checked && queryCount > 5000) {
       outputLabel.textContent = "Error";
       appliedSettingsLabel.style.display = "none";
-      output.innerHTML = `ClassyFire is enabled - please <strong>limit to 1,000 identifiers</strong> per submission (currently ${queryCount.toLocaleString()}).<br><br>Non-ClassyFire submissions may contain up to 100,000 identifiers.`;
+      output.innerHTML = `ClassyFire is enabled - please <strong>limit to 5,000 identifiers</strong> per submission (currently ${queryCount.toLocaleString()}).<br><br>Turn off ClassyFire in Settings to submit up to 100,000 identifiers.`;
       return;
     }
 
@@ -494,6 +496,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const firstBlockMatches = document.getElementById("first-block-matches").checked;
     const classyfireEnabled = document.getElementById("classyfire-enabled").checked;
     classyfireRequested = classyfireEnabled; // snapshot for displayResults (survives later toggling from the settings panel)
+    document.getElementById("fields-classyfire").hidden = !classyfireRequested;
+    updateFieldsToggle();
     allHitsRequested = !topHitOnly;
     let url = "/match?";
     if (!topHitOnly) {
@@ -524,7 +528,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const slowTimer = setTimeout(() => {
       if (output.querySelector(".ellipsis-animate")) {
         const slowNote = classyfireEnabled
-          ? "<div class='doc-note'>You have <strong>ClassyFire</strong> classification enabled, which increases latency significantly. You can expect ~3s per query.</div>"
+          ? "<div class='doc-note'>You have <strong>ClassyFire</strong> classification enabled, which adds time to each match. Classes fill in as they are ready.</div>"
           : "<div class='doc-note'><strong>Sorry</strong>, this is taking longer than usual. Hold tight!</div>";
         output.innerHTML += slowNote;
       }
@@ -596,7 +600,6 @@ document.addEventListener("DOMContentLoaded", () => {
               allData.forEach(indexMatches);
               totalUnique = msg.unique || 0;
               refreshCfProgress();
-              updateCfQueue(msg.queue || 0);
             }
             renderPage();
             updateHeader();
@@ -616,7 +619,6 @@ document.addEventListener("DOMContentLoaded", () => {
           onClassifying: (msg) => {
             totalUnique = msg.unique || 0;
             refreshCfProgress();
-            updateCfQueue(msg.queue || 0);
           },
           onClassyfire: (msg) => {
             cfInfo.set(msg.inchikey, msg.info);
@@ -625,7 +627,6 @@ document.addEventListener("DOMContentLoaded", () => {
             inchikeyIndex.delete(msg.inchikey);
             classified++;
             refreshCfProgress();
-            updateCfQueue(msg.queue || 0);
             scheduleRender();
           },
           onDone: () => {
@@ -675,11 +676,12 @@ function goToPage(n) {
 
 // The CSV download of the current results (does not download hidden fields)
 function buildCsv() {
-  const hasClassyfire = allData.some(r => r.matches && r.matches.some(m => m.classyfire));
+  const cfKeys = shownClassyfireKeys();
+  const hasClassyfire = cfKeys.length > 0 && allData.some(r => r.matches && r.matches.some(m => m.classyfire));
   const fields = COMPOUND_FIELDS.filter(f => !hiddenFields.has(f.key));
   const header = [...RESULT_COLUMNS, ...fields.map(f => f.column)];
   if (hasClassyfire) {
-    header.push(...CLASSYFIRE_KEYS.map(k => "classyfire_" + k));
+    header.push(...cfKeys.map(k => "classyfire_" + k));
   }
   let csv = header.join(",") + "\n";
   allData.forEach(result => {
@@ -690,7 +692,7 @@ function buildCsv() {
       const row = [...resultCells, ...fields.map(f => csvField(csvValue(match[f.key])))];
       if (hasClassyfire) {
         const cf = match.classyfire || {};
-        row.push(...CLASSYFIRE_KEYS.map(k => csvField(cf[k])));
+        row.push(...cfKeys.map(k => csvField(cf[k])));
       }
       csv += row.join(",") + "\n";
     });
@@ -700,9 +702,20 @@ function buildCsv() {
 
 // The JSON download of the current results (does not download hidden fields)
 function buildJson() {
-  const data = !COMPOUND_FIELDS.some(f => hiddenFields.has(f.key)) ? allData : allData.map(r => !r.matches ? r : {
+  const cfKeys = shownClassyfireKeys();
+  const trimClassyfire = cfKeys.length < CLASSYFIRE_KEYS.length;
+  // A match's classyfire object keeps only the shown keys, and goes when none are
+  const trimMatch = (m) => {
+    const out = Object.fromEntries(Object.entries(m).filter(([k]) => !hiddenFields.has(k)));
+    if (out.classyfire && trimClassyfire) {
+      if (cfKeys.length === 0) delete out.classyfire;
+      else out.classyfire = Object.fromEntries(Object.entries(out.classyfire).filter(([k]) => cfKeys.includes(k)));
+    }
+    return out;
+  };
+  const data = !COMPOUND_FIELDS.some(f => hiddenFields.has(f.key)) && !trimClassyfire ? allData : allData.map(r => !r.matches ? r : {
     ...r,
-    matches: r.matches.map(m => Object.fromEntries(Object.entries(m).filter(([k]) => !hiddenFields.has(k)))),
+    matches: r.matches.map(trimMatch),
   });
   return JSON.stringify(data, null, 2);
 }
@@ -768,13 +781,18 @@ function setHiddenFields(hidden) {
   document.querySelectorAll("#fields-panel input[data-field]").forEach(box => {
     box.checked = !hidden.has(box.dataset.field);
   });
+  updateFieldsToggle();
+  if (allData.length > 0) renderPage();
+}
+
+function updateFieldsToggle() {
+  const hiddenCount = menuFieldKeys().filter(k => hiddenFields.has(k)).length;
   const toggle = document.getElementById("fields-toggle");
-  const label = hidden.size === 0 ? "Choose fields to show" : `Choose fields to show (${hidden.size} hidden)`;
-  toggle.classList.toggle("filtered", hidden.size > 0);
+  const label = hiddenCount === 0 ? "Choose fields to show" : `Choose fields to show (${hiddenCount} hidden)`;
+  toggle.classList.toggle("filtered", hiddenCount > 0);
   toggle.title = label;
   toggle.setAttribute("aria-label", label);
-  document.getElementById("fields-select-toggle").textContent = hidden.size > 0 ? "Select all" : "Deselect all";
-  if (allData.length > 0) renderPage();
+  document.getElementById("fields-select-toggle").textContent = hiddenCount > 0 ? "Select all" : "Deselect all";
 }
 
 // Results under the active filter, each paired with its index in allData so query numbers stay stable.
@@ -859,8 +877,10 @@ function getPaginationRange(current, total) {
 function displayResults(data, outputElement) {
   // The card title keeps the compound name and PubChem link whatever the field menu hides
   const shown = (key) => !hiddenFields.has(key);
+  // The classification section shows while any ClassyFire field is selected
+  const classyfireShown = classyfireRequested && CLASSYFIRE_FIELDS.some(shown);
   // Hide horizontal line if no fields are selected and classyfire is off
-  const hasDetails = COMPOUND_FIELDS.some(f => !hiddenFields.has(f.key)) || classyfireRequested;
+  const hasDetails = COMPOUND_FIELDS.some(f => !hiddenFields.has(f.key)) || classyfireShown;
   data.forEach(({ result, i: queryIndex }, index) => {
     // A pending row still carries the local miss message, which the PubChem answer will replace
     const errorHtml = result.error_message && !result.pending
@@ -893,17 +913,17 @@ function displayResults(data, outputElement) {
               ${shown("literature_count") ? `<div class="match-field"><label>Literature Count:</label><span class="monospace">${match.literature_count}</span></div>` : ""}
               ${shown("patent_count") ? `<div class="match-field"><label>Patent Count:</label><span class="monospace">${match.patent_count}</span></div>` : ""}
               ${shown("annotation_type_count") ? `<div class="match-field"><label>Anno. Type Count:</label><span class="monospace">${match.annotation_type_count}</span></div>` : ""}
-              ${classyfireRequested ? `
+              ${classyfireShown ? `
               <div class="match-field classyfire-heading"><label>Chemical Classification</label></div>
               ${!match.classyfire ? `<div class="match-field cf-queued"><span>Queued</span><span class="inline-spinner" aria-hidden="true"></span></div>`
               : match.classyfire.error ? `<div class="match-field"><label>${match.classyfire.error.startsWith("Only the top") ? "Skipped:" : "Error:"}</label><span class="monospace small-text" style="word-break: normal;">${escapeHtml(match.classyfire.error)}</span></div>`
               : (match.classyfire.kingdom || match.classyfire.superclass || match.classyfire.class || match.classyfire.subclass || match.classyfire.direct_parent || match.classyfire.description) ? `
-              ${match.classyfire.kingdom ? `<div class="match-field"><label>Kingdom:</label><span class="monospace">${escapeHtml(match.classyfire.kingdom)}</span></div>` : ""}
-              ${match.classyfire.superclass ? `<div class="match-field"><label>Superclass:</label><span class="monospace">${escapeHtml(match.classyfire.superclass)}</span></div>` : ""}
-              ${match.classyfire.class ? `<div class="match-field"><label>Class:</label><span class="monospace">${escapeHtml(match.classyfire.class)}</span></div>` : ""}
-              ${match.classyfire.subclass ? `<div class="match-field"><label>Subclass:</label><span class="monospace">${escapeHtml(match.classyfire.subclass)}</span></div>` : ""}
-              ${match.classyfire.direct_parent ? `<div class="match-field"><label>Direct Parent:</label><span class="monospace">${escapeHtml(match.classyfire.direct_parent)}</span></div>` : ""}
-              ${match.classyfire.description ? `<div class="match-field"><label>Description:</label><span class="small-text" style="word-break: normal; overflow-wrap: anywhere;">${escapeHtml(match.classyfire.description)}</span></div>` : ""}
+              ${shown("classyfire_kingdom") && match.classyfire.kingdom ? `<div class="match-field"><label>Kingdom:</label><span class="monospace">${escapeHtml(match.classyfire.kingdom)}</span></div>` : ""}
+              ${shown("classyfire_superclass") && match.classyfire.superclass ? `<div class="match-field"><label>Superclass:</label><span class="monospace">${escapeHtml(match.classyfire.superclass)}</span></div>` : ""}
+              ${shown("classyfire_class") && match.classyfire.class ? `<div class="match-field"><label>Class:</label><span class="monospace">${escapeHtml(match.classyfire.class)}</span></div>` : ""}
+              ${shown("classyfire_subclass") && match.classyfire.subclass ? `<div class="match-field"><label>Subclass:</label><span class="monospace">${escapeHtml(match.classyfire.subclass)}</span></div>` : ""}
+              ${shown("classyfire_direct_parent") && match.classyfire.direct_parent ? `<div class="match-field"><label>Direct Parent:</label><span class="monospace">${escapeHtml(match.classyfire.direct_parent)}</span></div>` : ""}
+              ${shown("classyfire_description") && match.classyfire.description ? `<div class="match-field"><label>Description:</label><span class="small-text" style="word-break: normal; overflow-wrap: anywhere;">${escapeHtml(match.classyfire.description)}</span></div>` : ""}
               ` : `<div class="match-field"><span class="monospace small-text">No classification found</span></div>`}
               ` : ""}
             </div>

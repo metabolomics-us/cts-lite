@@ -7,7 +7,7 @@ const fs = require('fs');
 // "Mid-stream" UI states are observed as stable end states by deliberately
 // omitting the trailing `done` line or a key's `classyfire` line
 
-const CAPPED_NOTE = 'Only the top hit of each query is classified for latency considerations';
+const CAPPED_NOTE = 'Only the top 5 hits of each query are classified for latency considerations';
 
 const CF = {
   kingdom: 'Organic compounds',
@@ -61,11 +61,9 @@ test.beforeEach(async ({ page }) => {
   await mockStatus(page, true);
 });
 
-// enableClassyFireAndSubmit opens settings, turns on ClassyFire and submits a query
-async function enableClassyFireAndSubmit(page, query = 'RYYVLZVUVIJVGH-UHFFFAOYSA-N') {
+// submitWithClassyFire submits a query with ClassyFire on, its default
+async function submitWithClassyFire(page, query = 'RYYVLZVUVIJVGH-UHFFFAOYSA-N') {
   await page.goto('/');
-  await page.locator('#settings-toggle').click();
-  await page.locator('label[aria-label="ClassyFire chemical classes"]').click();
   await page.fill('#query-input', query);
   await page.click('button[type="submit"]');
 }
@@ -73,31 +71,31 @@ async function enableClassyFireAndSubmit(page, query = 'RYYVLZVUVIJVGH-UHFFFAOYS
 // A failed classification surfaces an error message on the match card
 test('classyfire service-down error is shown on the card', async ({ page }) => {
   await mockMatch(page, nd(
-    { type: 'matches', results: [result([match()])], unique: 1, queue: 1 },
-    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: { error: 'ClassyFire is currently unavailable' }, queue: 1 },
+    { type: 'matches', results: [result([match()])], unique: 1 },
+    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: { error: 'ClassyFire is currently unavailable' } },
     { type: 'done' },
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   const card = page.locator('.result-item').first();
   await expect(card).toContainText('Error:');
   await expect(card).toContainText('ClassyFire is currently unavailable');
 });
 
-// Matches past the top hit carry a "Skipped" warning instead of a classification
-test('matches beyond the top hit show the capped warning', async ({ page }) => {
-  const keys = ['AAAAAAAAAAAAAA-AAAAAAAAAA-A', 'BBBBBBBBBBBBBB-BBBBBBBBBB-B', 'CCCCCCCCCCCCCC-CCCCCCCCCC-C', 'DDDDDDDDDDDDDD-DDDDDDDDDD-D'];
+// Matches past the top 5 carry a "Skipped" warning instead of a classification
+test('matches beyond the top 5 show the capped warning', async ({ page }) => {
+  const keys = 'ABCDEFG'.split('').map((c) => `${c.repeat(14)}-${c.repeat(10)}-${c}`);
   const matches = keys.map((k, i) =>
-    i < 1 ? match({ inchikey: k }) : match({ inchikey: k, classyfire: { error: CAPPED_NOTE } }));
+    i < 5 ? match({ inchikey: k }) : match({ inchikey: k, classyfire: { error: CAPPED_NOTE } }));
 
   await mockMatch(page, nd(
-    { type: 'matches', results: [result(matches)], unique: 1, queue: 1 },
-    ...keys.slice(0, 1).map((k) => ({ type: 'classyfire', inchikey: k, info: CF, queue: 1 })),
+    { type: 'matches', results: [result(matches)], unique: 5 },
+    ...keys.slice(0, 5).map((k) => ({ type: 'classyfire', inchikey: k, info: CF })),
     { type: 'done' },
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   const card = page.locator('.result-item').first();
   await expect(card).toContainText('Skipped:');
@@ -108,11 +106,11 @@ test('matches beyond the top hit show the capped warning', async ({ page }) => {
 test('queued spinner shows while a match is unclassified', async ({ page }) => {
   // matches arrive, but the classyfire line for the inchikey never does, so it stays queued
   await mockMatch(page, nd(
-    { type: 'matches', results: [result([match()])], unique: 1, queue: 1 },
+    { type: 'matches', results: [result([match()])], unique: 1 },
     { type: 'done' },
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   const card = page.locator('.result-item').first();
   await expect(card.locator('.cf-queued')).toBeVisible();
@@ -122,12 +120,12 @@ test('queued spinner shows while a match is unclassified', async ({ page }) => {
 // Downloads stay disabled while classification is still running (no done line)
 test('downloads are disabled while classyfire is working', async ({ page }) => {
   await mockMatch(page, nd(
-    { type: 'matches', results: [result([match()])], unique: 1, queue: 1 },
-    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF, queue: 1 },
+    { type: 'matches', results: [result([match()])], unique: 1 },
+    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF },
     // no `done` line: the run never signals completion
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('#download-buttons')).toBeVisible();
   await expect(page.locator('#download-buttons')).toHaveClass(/loading/);
@@ -137,12 +135,12 @@ test('downloads are disabled while classyfire is working', async ({ page }) => {
 // Once classification finishes, downloads become available again
 test('downloads are re-enabled after classyfire finishes', async ({ page }) => {
   await mockMatch(page, nd(
-    { type: 'matches', results: [result([match()])], unique: 1, queue: 1 },
-    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF, queue: 1 },
+    { type: 'matches', results: [result([match()])], unique: 1 },
+    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF },
     { type: 'done' },
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('#download-buttons')).not.toHaveClass(/loading/);
   await expect(page.locator('#download-toggle')).toBeEnabled();
@@ -155,12 +153,12 @@ test('progress bar counts unique inchikeys', async ({ page }) => {
   const keyC = 'FFFFFFFFFFFFFF-FFFFFFFFFF-F';
   const matches = [match(), match(), match({ inchikey: keyB }), match({ inchikey: keyC })]; // caffeine inchikey x2 + keyB + keyC
   await mockMatch(page, nd(
-    { type: 'matches', results: [result(matches)], unique: 3, queue: 1 },
-    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF, queue: 1 },
+    { type: 'matches', results: [result(matches)], unique: 3 },
+    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF },
     // no done: progress freezes at 1 / 3
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('#cf-progress')).toBeVisible();
   await expect(page.locator('.cf-progress-label')).toContainText('1 / 3');
@@ -173,11 +171,11 @@ test('progress total carries an asterisk while PubChem lookups are pending', asy
   const pending = result(null, { query: 'BBBBBBBBBBBBBB-BBBBBBBBBB-B', found_match: false, pending: true });
   await mockMatch(page, nd(
     { type: 'matches', results: [result([match()]), pending], unique: 2 },
-    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF, queue: 1 },
+    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF },
     // no pubchem line: the row stays pending
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('.cf-progress-label')).toHaveText('Classifying with ClassyFire: 1 / 2*');
   await expect(page.locator('.cf-progress-note')).toHaveText('* ClassyFire total may shrink');
@@ -188,13 +186,13 @@ test('progress total shrinks and drops the asterisk once PubChem lookups settle'
   const pending = result(null, { query: 'BBBBBBBBBBBBBB-BBBBBBBBBB-B', found_match: false, pending: true });
   await mockMatch(page, nd(
     { type: 'matches', results: [result([match()]), pending], unique: 2 },
-    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF, queue: 1 },
+    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF },
     { type: 'pubchem', index: 1, result: { ...pending, pending: false, error_message: 'No compound found' } },
-    { type: 'classifying', unique: 1, queue: 1 },
+    { type: 'classifying', unique: 1 },
     // no done: the bar stays visible
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('.cf-progress-label')).toHaveText('Classifying with ClassyFire: 1 / 1');
   await expect(page.locator('#pcb-progress')).toBeHidden();
@@ -205,12 +203,12 @@ test('progress total is exact when every query matches locally', async ({ page }
   const keys = ['AAAAAAAAAAAAAA-AAAAAAAAAA-A', 'BBBBBBBBBBBBBB-BBBBBBBBBB-B', 'CCCCCCCCCCCCCC-CCCCCCCCCC-C'];
   await mockMatch(page, nd(
     { type: 'matches', results: keys.map((k) => result([match({ inchikey: k })], { query: k })), unique: 3 },
-    { type: 'classifying', unique: 3, queue: 1 },
-    { type: 'classyfire', inchikey: keys[0], info: CF, queue: 1 },
+    { type: 'classifying', unique: 3 },
+    { type: 'classyfire', inchikey: keys[0], info: CF },
     // no done: the bar stays visible
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('.cf-progress-label')).toHaveText('Classifying with ClassyFire: 1 / 3');
   await expect(page.locator('.cf-progress-label')).not.toContainText('*');
@@ -225,103 +223,27 @@ test('progress bar hides when no query matches locally or on PubChem', async ({ 
     { type: 'matches', results: pending, unique: 3 },
     ...pending.flatMap((r, i) => [
       { type: 'pubchem', index: i, result: { ...r, pending: false, error_message: 'No compound found' } },
-      { type: 'classifying', unique: 2 - i, queue: 0 },
+      { type: 'classifying', unique: 2 - i },
     ]),
     // no done: only the bound reaching 0 hides the bar
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('#pcb-progress')).toBeHidden();
   await expect(page.locator('#cf-progress')).toBeHidden();
   await expect(page.locator('.cf-queued')).toHaveCount(0);
 });
 
-// The queue indicator appears when more than one request is contending
-test('queue indicator shows when multiple requests are queued', async ({ page }) => {
-  await mockMatch(page, nd(
-    { type: 'matches', results: [result([match()])], unique: 1, queue: 2 },
-    // no done: indicator stays visible
-  ));
-
-  await enableClassyFireAndSubmit(page);
-
-  await expect(page.locator('#cf-queue')).toBeVisible();
-  await expect(page.locator('#cf-queue')).toContainText('1'); // 1 other request
-});
-
-// When the queue depth drops to 1 (e.g. another client closed its tab) the indicator hides
-// The backend depth bookkeeping on disconnect is covered by TestClassyFireQueueDepthDropsWhenClientDisconnects
-test('queue indicator hides when the queue drops to one', async ({ page }) => {
-  await mockMatch(page, nd(
-    { type: 'matches', results: [result([match()])], unique: 1, queue: 2 },
-    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF, queue: 1 },
-    { type: 'done' },
-  ));
-
-  await enableClassyFireAndSubmit(page);
-
-  await expect(page.locator('#cf-queue')).not.toBeVisible();
-});
-
-// Mirrors the real two-tab scenario from the request-B page: B opens while request
-// A is still classifying (queue depth 2) so the multi-request warning shows, then A finishes
-// mid-stream (a later line reports depth 1) and the warning must clear even though
-// B keeps classifying. Fed line-by-line so the test controls when each line lands,
-// the way real streamed timing would
-test('queue warning clears when the other request finishes mid-stream', async ({ page }) => {
-  // Replace fetch for /match with a hand-fed NDJSON stream so the test decides when
-  // each line arrives and can observe the warning between lines
-  await page.addInitScript(() => {
-    const realFetch = window.fetch.bind(window);
-    window.fetch = (input, init) => {
-      const url = typeof input === 'string' ? input : input.url;
-      if (!url.includes('/match')) return realFetch(input, init);
-      const stream = new ReadableStream({
-        start(controller) {
-          const enc = new TextEncoder();
-          window.__push = (obj) => controller.enqueue(enc.encode(JSON.stringify(obj) + '\n'));
-          window.__close = () => controller.close();
-        },
-      });
-      return Promise.resolve(new Response(stream, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } }));
-    };
-  });
-
-  const KEY_A = 'RYYVLZVUVIJVGH-UHFFFAOYSA-N';
-  const KEY_B = 'AAAAAAAAAAAAAA-AAAAAAAAAA-A';
-  const matches = [match({ inchikey: KEY_A }), match({ inchikey: KEY_B })];
-
-  await enableClassyFireAndSubmit(page, `${KEY_A} ${KEY_B}`);
-  await page.waitForFunction(() => typeof window.__push === 'function');
-
-  const push = (obj) => page.evaluate((o) => window.__push(o), obj);
-
-  // Request B opens while request A is still in the queue
-  await push({ type: 'matches', results: [result(matches)], unique: 2, queue: 2 });
-  await expect(page.locator('#cf-queue')).toBeVisible();
-  await expect(page.locator('#cf-queue')).toContainText('1'); // 1 other request
-
-  // B classifies its first key, request A is still present so the warning stays
-  await push({ type: 'classyfire', inchikey: KEY_A, info: CF, queue: 2 });
-  await expect(page.locator('#cf-queue')).toBeVisible();
-
-  // Request A finishes: the next line B receives reports the lower depth, warning clears
-  await push({ type: 'classyfire', inchikey: KEY_B, info: CF, queue: 1 });
-  await expect(page.locator('#cf-queue')).not.toBeVisible();
-
-  await page.evaluate(() => window.__close());
-});
-
 // The applied-settings label reflects that ClassyFire was enabled for the request
 test('applied settings label notes ClassyFire', async ({ page }) => {
   await mockMatch(page, nd(
-    { type: 'matches', results: [result([match()])], unique: 1, queue: 1 },
-    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF, queue: 1 },
+    { type: 'matches', results: [result([match()])], unique: 1 },
+    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF },
     { type: 'done' },
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   await expect(page.locator('#applied-settings-label')).toContainText('ClassyFire');
 });
@@ -330,24 +252,27 @@ test('applied settings label notes ClassyFire', async ({ page }) => {
 test('classyfire description is HTML-escaped', async ({ page }) => {
   const xss = '<img src=x onerror=alert(1)>';
   await mockMatch(page, nd(
-    { type: 'matches', results: [result([match()])], unique: 1, queue: 1 },
-    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: { ...CF, description: xss }, queue: 1 },
+    { type: 'matches', results: [result([match()])], unique: 1 },
+    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: { ...CF, description: xss } },
     { type: 'done' },
   ));
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
 
   // The literal text is present (escaped) and no <img> element was injected from it
   await expect(page.locator('.result-item').first()).toContainText(xss);
   await expect(page.locator('.result-item img[onerror]')).toHaveCount(0);
 });
 
-// With ClassyFire off, the request is a normal JSON match with no ClassyFire UI
-test('classyfire is off by default', async ({ page }) => {
+// ClassyFire starts on. Turned off, the request is a normal JSON match with no ClassyFire UI
+test('classyfire is on by default and can be turned off', async ({ page }) => {
   await page.route('**/match*', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([result([match()])]) }));
 
   await page.goto('/');
+  await expect(page.locator('#classyfire-enabled')).toBeChecked();
+  await page.locator('#settings-toggle').click();
+  await page.locator('label[aria-label="ClassyFire chemical classes"]').click();
   await expect(page.locator('#classyfire-enabled')).not.toBeChecked();
   await page.fill('#query-input', 'RYYVLZVUVIJVGH-UHFFFAOYSA-N');
   await page.click('button[type="submit"]');
@@ -357,18 +282,17 @@ test('classyfire is off by default', async ({ page }) => {
   await expect(page.locator('#cf-progress')).not.toBeVisible();
 });
 
-// The client rejects >1000 identifiers before sending a ClassyFire request
-test('classyfire blocks more than 1,000 identifiers client-side', async ({ page }) => {
+// The client rejects >5000 identifiers before sending a ClassyFire request
+test('classyfire blocks more than 5,000 identifiers client-side', async ({ page }) => {
   let requested = false;
   await page.route('**/match*', (route) => { requested = true; route.fulfill({ status: 200, body: '' }); });
 
   await page.goto('/');
-  await page.locator('#settings-toggle').click();
-  await page.locator('label[aria-label="ClassyFire chemical classes"]').click();
-  await page.fill('#query-input', Array.from({ length: 1001 }, () => 'O').join(' '));
+  await page.fill('#query-input', Array.from({ length: 5001 }, () => 'O').join(' '));
   await page.click('button[type="submit"]');
 
-  await expect(page.locator('#output-text')).toContainText('limit to 1,000 identifiers');
+  await expect(page.locator('#output-text')).toContainText('limit to 5,000 identifiers');
+  await expect(page.locator('#output-text')).toContainText('Turn off ClassyFire in Settings');
   expect(requested).toBe(false);
 });
 
@@ -378,8 +302,8 @@ test('downloaded CSV and JSON match the API response', async ({ page }) => {
 
   // The matches line carries the compound without classyfire, the classyfire line attaches it
   const streamBody = nd(
-    { type: 'matches', results: [result([match()])], unique: 1, queue: 1 },
-    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF, queue: 1 },
+    { type: 'matches', results: [result([match()])], unique: 1 },
+    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF },
     { type: 'done' },
   );
 
@@ -399,7 +323,7 @@ test('downloaded CSV and JSON match the API response', async ({ page }) => {
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FINAL) });
   });
 
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
   await expect(page.locator('#download-buttons')).not.toHaveClass(/loading/); // wait for done
 
   // Fetch the API responses from the page context (also intercepted by the route)
@@ -439,11 +363,11 @@ test('downloaded CSV and JSON match the API response', async ({ page }) => {
 // The menu takes data-field JSON keys, Deselect all is used when every field goes
 async function downloadWithHiddenFields(page, keys) {
   await mockMatch(page, nd(
-    { type: 'matches', results: [result([match()])], unique: 1, queue: 1 },
-    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF, queue: 1 },
+    { type: 'matches', results: [result([match()])], unique: 1 },
+    { type: 'classyfire', inchikey: 'RYYVLZVUVIJVGH-UHFFFAOYSA-N', info: CF },
     { type: 'done' },
   ));
-  await enableClassyFireAndSubmit(page);
+  await submitWithClassyFire(page);
   await expect(page.locator('#download-buttons')).not.toHaveClass(/loading/); // wait for done
 
   await page.locator('#fields-toggle').click();
@@ -466,12 +390,12 @@ const CF_HEADER = 'classyfire_kingdom,classyfire_superclass,classyfire_class,cla
 const RESULT_CELLS = 'RYYVLZVUVIJVGH-UHFFFAOYSA-N,inchikey,,true,exact,';
 const CF_CELLS = 'Organic compounds,Organoheterocyclic compounds,Imidazopyrimidines,Purines and purine derivatives,Xanthines,A xanthine alkaloid,';
 
-// With every compound field hidden the downloads still carry the classification
-test('downloads with 0 fields keep the ClassyFire columns', async ({ page }) => {
+// Deselect all hides the ClassyFire fields too, so the downloads keep only the result columns
+test('downloads with 0 fields drop the ClassyFire columns', async ({ page }) => {
   const { csv, json } = await downloadWithHiddenFields(page, 'all');
 
-  expect(csv).toBe(`${RESULT_HEADER},${CF_HEADER}\n${RESULT_CELLS},${CF_CELLS}\n`);
-  expect(json).toEqual([result([{ classyfire: CF }])]);
+  expect(csv).toBe(`${RESULT_HEADER}\n${RESULT_CELLS}\n`);
+  expect(json).toEqual([result([{}])]);
 });
 
 // A mix of hidden fields drops only those, ClassyFire stays after the kept compound fields
@@ -500,9 +424,10 @@ test('toggle works normally when ClassyFire is up', async ({ page }) => {
 
   await expect(page.locator('#classyfire-enabled')).toBeEnabled();
   await expect(page.locator('#classyfire-row')).not.toHaveClass(/cf-disabled/);
+  await expect(page.locator('#classyfire-enabled')).toBeChecked();
 
   await page.locator(cfLabel).click();
-  await expect(page.locator('#classyfire-enabled')).toBeChecked();
+  await expect(page.locator('#classyfire-enabled')).not.toBeChecked();
   await expect(page.locator('#cf-down-modal')).toBeHidden();
 });
 

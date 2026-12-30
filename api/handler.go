@@ -177,7 +177,7 @@ func isKnownName(index *model.PubChemIndex, q string) bool {
 // maxQueries for one request (then with ClassyFire enabled)
 const (
 	maxQueries           = 100_000
-	maxClassyFireQueries = 1_000
+	maxClassyFireQueries = 5_000
 	maxRequestBytes      = 64 << 20 // Enough for 100k long InChIs
 )
 
@@ -281,10 +281,10 @@ func Match(index *model.PubChemIndex, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// ClassyFire is rate limited, so it has a lower query limit
+	// ClassyFire is slower than matching, so it has a lower query limit
 	limit, limitNote := maxQueries, "limit 100,000"
 	if classyfireEnabled {
-		limit, limitNote = maxClassyFireQueries, "limit 1,000 when ClassyFire is enabled"
+		limit, limitNote = maxClassyFireQueries, "limit 5,000 when ClassyFire is enabled"
 	}
 	tooMany := func() {
 		http.Error(w, fmt.Sprintf("Query contains more than %d identifiers (%s)", limit, limitNote), http.StatusBadRequest)
@@ -536,45 +536,33 @@ func streamMatchResults(w http.ResponseWriter, r *http.Request, results []*model
 	}
 
 	// ClassyFire runs alongside the fallback
-	var localKeys []string
-	var keys chan string
+	var localKeys []cfbKey
+	var keys chan cfbKey
 	var cfDone chan struct{}
 	seen := map[string]bool{}
 	remaining := len(misses)
-	inQueue := false
 
 	// Upper bound on the # of compounds this request might classify (decreases with misses)
 	bound := func() int { return len(seen) + remaining*cfbMaxMatchesPerQuery }
 	lastBound := 0
 
 	// enqueue sends the bound when it changes
-	enqueue := func(newKeys []string) {
-		var fresh []string
+	enqueue := func(newKeys []cfbKey) {
+		var fresh []cfbKey
 		for _, k := range newKeys {
-			if !seen[k] {
-				seen[k] = true
+			if !seen[k.InChIKey] {
+				seen[k.InChIKey] = true
 				fresh = append(fresh, k)
 			}
 		}
-		// Frontend sees the queue depth before the first classification
-		joined := false
-		if len(fresh) > 0 && !inQueue {
-			inQueue, joined = true, true
-			cfbEnterQueue()
-		}
-		if b := bound(); b != lastBound || joined {
+		if b := bound(); b != lastBound {
 			lastBound = b
-			writeLine(map[string]any{"type": "classifying", "unique": b, "queue": cfbQueueDepth()})
+			writeLine(map[string]any{"type": "classifying", "unique": b})
 		}
 		for _, k := range fresh {
 			keys <- k
 		}
 	}
-	defer func() {
-		if inQueue {
-			cfbLeaveQueue()
-		}
-	}()
 
 	matches := map[string]any{"type": "matches", "results": results}
 	if classyfireEnabled {
@@ -589,7 +577,7 @@ func streamMatchResults(w http.ResponseWriter, r *http.Request, results []*model
 
 	if classyfireEnabled {
 		// Room for every key this request can produce, so a send never stalls the fallback
-		keys = make(chan string, len(localKeys)+remaining*cfbMaxMatchesPerQuery)
+		keys = make(chan cfbKey, len(localKeys)+remaining*cfbMaxMatchesPerQuery)
 		cfDone = make(chan struct{})
 		go func() {
 			defer close(cfDone)
@@ -600,7 +588,7 @@ func streamMatchResults(w http.ResponseWriter, r *http.Request, results []*model
 				}
 			}()
 			streamClassyFire(r.Context(), keys, func(key string, info *model.ClassyFireInfo) {
-				writeLine(map[string]any{"type": "classyfire", "inchikey": key, "info": info, "queue": cfbQueueDepth()})
+				writeLine(map[string]any{"type": "classyfire", "inchikey": key, "info": info})
 			})
 		}()
 		enqueue(localKeys)
@@ -609,9 +597,9 @@ func streamMatchResults(w http.ResponseWriter, r *http.Request, results []*model
 	fallback(func(index int) {
 		result := results[index]
 		result.Pending = false
-		var hitKeys []string
+		var hitKeys []cfbKey
 		if classyfireEnabled {
-			// Attaches the top hit cap note before the line goes out
+			// Attaches the cap and no-structure notes before the line goes out
 			hitKeys = classifiableKeys([]*model.SingleResult{result})
 		}
 		writeLine(map[string]any{"type": "pubchem", "index": index, "result": result})

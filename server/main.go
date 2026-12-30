@@ -89,8 +89,12 @@ func main() {
 	http.HandleFunc("/health", corsMiddleware(api.Status))
 	http.HandleFunc("/status", corsMiddleware(api.Status))
 
-	// Status check of the ClassyFire backend
+	// ClassyFire sidecar, localhost:8000 unless CLASSYFIRE_URL says otherwise
+	if cfURL := os.Getenv("CLASSYFIRE_URL"); cfURL != "" {
+		api.SetClassyFireURL(cfURL)
+	}
 	api.StartClassyFireHealthCheck(context.Background())
+	api.StartClassyFireCacheSweeper(context.Background())
 	http.HandleFunc("/classyfire/status", corsMiddleware(api.ClassyFireStatus))
 
 	// Status check of the live PubChem fallback backend (observability only)

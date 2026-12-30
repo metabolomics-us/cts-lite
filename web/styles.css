@@ -368,6 +368,23 @@ button:disabled {
   grid-column: 1 / -1;
 }
 
+/* "(affects downloads)" beside the Show fields heading */
+.fields-heading-note {
+  font-size: 0.8rem;
+  color: #777;
+}
+
+/* ClassyFire subsection, its rows join the menu's two-column grid */
+#fields-classyfire:not([hidden]) {
+  display: contents;
+}
+
+#fields-panel .fields-subheading {
+  margin-top: 0.4rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #e3e3e3;
+}
+
 /* Select all / Deselect all */
 .field-bulk-btn {
   grid-column: 1 / -1;
@@ -465,17 +482,6 @@ button:disabled {
 .cf-progress-label {
   font-size: 0.85rem;
   color: #444444;
-}
-
-.cf-queue {
-  display: block;
-  margin-top: 0.25rem;
-  font-size: 0.85rem;
-  /* color: #444444; */
-}
-
-.cf-queue[hidden] {
-  display: none;
 }
 
 /* Shared loading spinner: download buttons (while streaming) and the ClassyFire "Queued" placeholder. */

@@ -48,9 +48,15 @@ func resetPcbPacing(t *testing.T) {
 	})
 }
 
+// mockRoundTripper lets a test serve canned HTTP responses
+type mockRoundTripper struct {
+	fn func(*http.Request) (*http.Response, error)
+}
+
+func (m mockRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return m.fn(r) }
+
 // withMockPCBTransport swaps pcbHTTPClient for one backed by fn, restoring
-// it after the test. Mirrors withMockTransport (api/classyfire_test.go),
-// reusing the same mockRoundTripper type.
+// it after the test
 func withMockPCBTransport(t *testing.T, fn func(*http.Request) (*http.Response, error)) {
 	t.Helper()
 	orig := pcbHTTPClient

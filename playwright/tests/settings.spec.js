@@ -91,7 +91,7 @@ test('applied settings label shows default settings after query', async ({ page 
   await expect(page.locator('#applied-settings-label')).toBeVisible();
   await expect(page.locator('#applied-settings-label')).toContainText('Top Hit Only');
   await expect(page.locator('#applied-settings-label')).toContainText('First Block Matches');
-  await expect(page.locator('#applied-settings-label')).not.toContainText('ClassyFire');
+  await expect(page.locator('#applied-settings-label')).toContainText('ClassyFire');
 });
 
 test('applied settings label shows All Hits when top hit only disabled', async ({ page }) => {
@@ -124,13 +124,12 @@ test('applied settings label reflects all toggles disabled at once', async ({ pa
   );
 });
 
-// Every label segment renders its non-default text when all toggles are flipped
+// Every label segment renders its non-default text when the match toggles are flipped, ClassyFire left on
 // The query matches nothing, so the server never calls the live ClassyFire service
 test('applied settings label shows full permutation with ClassyFire enabled', async ({ page }) => {
   await page.locator('#settings-toggle').click();
   await page.locator('label[aria-label="Top hit only"]').click();
   await page.locator('label[aria-label="First block matches"]').click();
-  await page.locator('label[aria-label="ClassyFire chemical classes"]').click();
   await page.fill('#query-input', 'ZZZZZZZZZZZZZZ-ZZZZZZZZZZ-Z');
   await page.click('button[type="submit"]');
 
