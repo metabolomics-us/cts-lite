@@ -368,6 +368,12 @@ button:disabled {
   grid-column: 1 / -1;
 }
 
+/* "(affects downloads)" beside the Show fields heading */
+.fields-heading-note {
+  font-size: 0.8rem;
+  color: #777;
+}
+
 /* ClassyFire subsection, its rows join the menu's two-column grid */
 #fields-classyfire:not([hidden]) {
   display: contents;
