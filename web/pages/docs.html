@@ -304,7 +304,7 @@
                     <a href="http://www.wishartlab.com/" target="_blank">Wishart Research Group</a>. ClassyFire runs alongside CTS-Lite on the same server, classifying each match from its SMILES. Requests with ClassyFire enabled are <strong>limited to 5,000 entries</strong>.
                 </p>
                 <p>
-                ClassyFire is <strong>disabled by default</strong> due to the additional processing time it takes. Enable it from the settings panel, or via the API with the <code class="inline-code">classyfire=true</code> parameter. The <code class="inline-code">stream=true</code> parameter is recommended for ClassyFire requests, to help avoid timeouts.
+                On the website, ClassyFire is <strong>enabled by default</strong>. Turn it off from the settings panel to submit more than 5,000 entries at once (max 100,000). In the API it is <strong>disabled by default</strong> due to the additional processing time it takes; enable it with the <code class="inline-code">classyfire=true</code> parameter. The <code class="inline-code">stream=true</code> parameter is recommended for ClassyFire requests, to help avoid timeouts.
                 </p>
                 <p>
                     Each matched compound receives the following ClassyFire fields (some may be empty and therefore omitted):

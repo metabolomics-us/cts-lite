@@ -469,7 +469,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (document.getElementById("classyfire-enabled").checked && queryCount > 5000) {
       outputLabel.textContent = "Error";
       appliedSettingsLabel.style.display = "none";
-      output.innerHTML = `ClassyFire is enabled - please <strong>limit to 5,000 identifiers</strong> per submission (currently ${queryCount.toLocaleString()}).<br><br>Non-ClassyFire submissions may contain up to 100,000 identifiers.`;
+      output.innerHTML = `ClassyFire is enabled - please <strong>limit to 5,000 identifiers</strong> per submission (currently ${queryCount.toLocaleString()}).<br><br>Turn off ClassyFire in Settings to submit up to 100,000 identifiers.`;
       return;
     }
 
