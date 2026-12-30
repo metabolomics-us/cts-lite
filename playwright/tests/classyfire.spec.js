@@ -390,12 +390,12 @@ const CF_HEADER = 'classyfire_kingdom,classyfire_superclass,classyfire_class,cla
 const RESULT_CELLS = 'RYYVLZVUVIJVGH-UHFFFAOYSA-N,inchikey,,true,exact,';
 const CF_CELLS = 'Organic compounds,Organoheterocyclic compounds,Imidazopyrimidines,Purines and purine derivatives,Xanthines,A xanthine alkaloid,';
 
-// With every compound field hidden the downloads still carry the classification
-test('downloads with 0 fields keep the ClassyFire columns', async ({ page }) => {
+// Deselect all hides the ClassyFire fields too, so the downloads keep only the result columns
+test('downloads with 0 fields drop the ClassyFire columns', async ({ page }) => {
   const { csv, json } = await downloadWithHiddenFields(page, 'all');
 
-  expect(csv).toBe(`${RESULT_HEADER},${CF_HEADER}\n${RESULT_CELLS},${CF_CELLS}\n`);
-  expect(json).toEqual([result([{ classyfire: CF }])]);
+  expect(csv).toBe(`${RESULT_HEADER}\n${RESULT_CELLS}\n`);
+  expect(json).toEqual([result([{}])]);
 });
 
 // A mix of hidden fields drops only those, ClassyFire stays after the kept compound fields

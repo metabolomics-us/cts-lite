@@ -368,6 +368,17 @@ button:disabled {
   grid-column: 1 / -1;
 }
 
+/* ClassyFire subsection, its rows join the menu's two-column grid */
+#fields-classyfire:not([hidden]) {
+  display: contents;
+}
+
+#fields-panel .fields-subheading {
+  margin-top: 0.4rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #e3e3e3;
+}
+
 /* Select all / Deselect all */
 .field-bulk-btn {
   grid-column: 1 / -1;
